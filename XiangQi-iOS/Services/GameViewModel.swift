@@ -1,0 +1,712 @@
+import Foundation
+import SwiftUI
+import Observation
+
+@MainActor
+@Observable
+final class GameViewModel {
+    // MARK: - Persisted Settings
+    var visualTheme: VisualTheme {
+        didSet {
+            UserDefaults.standard.set(visualTheme.rawValue, forKey: "xiangqi_visual_theme")
+            SoundManager.shared.profile = visualTheme.soundProfile
+        }
+    }
+    var pieceStyle: PieceStyle {
+        didSet { UserDefaults.standard.set(pieceStyle.rawValue, forKey: "xiangqi_piece_style") }
+    }
+    var isSoundEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isSoundEnabled, forKey: "xiangqi_sound_enabled")
+            SoundManager.shared.isEnabled = isSoundEnabled
+        }
+    }
+    var aiLevel: Int {
+        didSet { UserDefaults.standard.set(aiLevel, forKey: "xiangqi_ai_level") }
+    }
+    var sidePreference: SidePreference {
+        didSet { UserDefaults.standard.set(sidePreference.rawValue, forKey: "xiangqi_side_pref") }
+    }
+    var geminiApiKey: String {
+        didSet { UserDefaults.standard.set(geminiApiKey, forKey: "xiangqi_gemini_key") }
+    }
+    var playerElo: Int {
+        didSet { UserDefaults.standard.set(playerElo, forKey: "xiangqi_player_elo") }
+    }
+    var winStreak: Int {
+        didSet { UserDefaults.standard.set(winStreak, forKey: "xiangqi_win_streak") }
+    }
+
+    // MARK: - Game State
+    var mode: GameMode = .ai
+    var board: [[Piece?]] = XiangqiEngine.createInitialBoard()
+    var turn: Side = .red
+    var playerSide: Side = .red
+    var history: [MoveRecord] = []
+    var gameOver: Bool = false
+    var winner: Side? = nil
+    var gameOverReason: String = ""
+    var isAIThinking: Bool = false
+    var lastEloDelta: Int? = nil
+
+    // Selection & Highlights
+    var selectedSquare: BoardSquare? = nil
+    var legalMovesForSelected: [Move] = []
+    var lastMove: Move? = nil
+    var coachHighlightMove: Move? = nil
+    var inCheckSide: Side? = nil
+
+    // Replay State (nil = live)
+    var replayIndex: Int? = nil
+    var isAutoReplaying: Bool = false
+    private var autoReplayTask: Task<Void, Never>?
+
+    // Coach & Chat
+    var chatMessages: [ChatMessage] = [
+        ChatMessage(
+            sender: .coach,
+            text: "Chào bạn! Cứ đánh cờ trên bàn gỗ nhé — bạn có thể hỏi mình bất cứ lúc nào như **\"Gợi ý nước đi\"**, **\"Đánh giá thế cờ\"**, hoặc hỏi về **Pháo đầu, Bình phong mã...**"
+        )
+    ]
+    var isCoachTyping: Bool = false
+    var unreadChatCount: Int = 0
+
+    // Saved Games
+    var savedGames: [SavedGame] = []
+
+    // PvP State
+    let pvpService = PvPService()
+    var pvpRoomId: String? = nil
+    var pvpToken: String? = nil
+    var pvpRoom: PvPRoomState? = nil
+    var pvpError: String? = nil
+    var pvpRedTimeMs: Int = 0
+    var pvpBlackTimeMs: Int = 0
+    var pvpMoveTimeLeftMs: Int? = nil
+    private var pvpClockTask: Task<Void, Never>?
+    private var pvpSeenChatIds: Set<String> = []
+
+    private var aiTask: Task<Void, Never>?
+
+    var isBoardFlipped: Bool {
+        switch mode {
+        case .ai, .pvp: return playerSide == .black
+        case .local: return false
+        }
+    }
+
+    var displayedBoard: [[Piece?]] {
+        guard let idx = replayIndex else { return board }
+        if idx == 0 { return XiangqiEngine.createInitialBoard() }
+        let clamped = min(max(1, idx), history.count)
+        return history[clamped - 1].boardAfter
+    }
+
+    var displayedLastMove: Move? {
+        guard let idx = replayIndex else { return lastMove }
+        if idx == 0 { return nil }
+        let clamped = min(max(1, idx), history.count)
+        return history[clamped - 1].move
+    }
+
+    var openingName: String {
+        XiangqiEngine.detectOpening(history: history)
+    }
+
+    var statusText: String {
+        if let idx = replayIndex {
+            return "Đang xem lại nước \(idx)/\(history.count)"
+        }
+        if gameOver {
+            if let winner {
+                return "\(winner.displayName) thắng! (\(gameOverReason))"
+            }
+            return "Hòa cờ (\(gameOverReason))"
+        }
+        if mode == .pvp {
+            if pvpRoom?.status == "waiting" {
+                return "Phòng \(pvpRoomId ?? "") · Đang chờ đối thủ..."
+            }
+            let isMine = turn == playerSide
+            let checkStr = inCheckSide == turn ? " · CHIẾU TƯỚNG!" : ""
+            return "Lượt \(turn.displayName) (\(isMine ? "Bạn" : "Đối thủ"))\(checkStr)"
+        }
+        if mode == .ai {
+            if isAIThinking {
+                return "Máy (Cấp \(aiLevel)) đang tính nước..."
+            }
+            let isMine = turn == playerSide
+            let checkStr = inCheckSide == turn ? " · CHIẾU!" : ""
+            return "Lượt \(turn.displayName) (\(isMine ? "Bạn" : "Máy"))\(checkStr)"
+        }
+        let checkStr = inCheckSide == turn ? " · CHIẾU TƯỚNG!" : ""
+        return "Lượt \(turn.displayName) đi\(checkStr)"
+    }
+
+    init() {
+        let themeRaw = UserDefaults.standard.string(forKey: "xiangqi_visual_theme") ?? VisualTheme.classic.rawValue
+        self.visualTheme = VisualTheme(rawValue: themeRaw) ?? .classic
+
+        let styleRaw = UserDefaults.standard.string(forKey: "xiangqi_piece_style") ?? PieceStyle.calligraphy.rawValue
+        self.pieceStyle = PieceStyle(rawValue: styleRaw) ?? .calligraphy
+
+        let soundPref = UserDefaults.standard.object(forKey: "xiangqi_sound_enabled") as? Bool ?? true
+        self.isSoundEnabled = soundPref
+
+        let lvl = UserDefaults.standard.integer(forKey: "xiangqi_ai_level")
+        self.aiLevel = lvl > 0 ? lvl : 5
+
+        let sideRaw = UserDefaults.standard.string(forKey: "xiangqi_side_pref") ?? SidePreference.random.rawValue
+        self.sidePreference = SidePreference(rawValue: sideRaw) ?? .random
+
+        self.geminiApiKey = UserDefaults.standard.string(forKey: "xiangqi_gemini_key") ?? ""
+
+        let elo = UserDefaults.standard.integer(forKey: "xiangqi_player_elo")
+        self.playerElo = elo > 0 ? elo : 1200
+        self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
+
+        SoundManager.shared.isEnabled = soundPref
+        SoundManager.shared.profile = visualTheme.soundProfile
+        loadSavedGames()
+        startNewGame(mode: .ai)
+    }
+
+    // MARK: - Game Lifecycle
+    func startNewGame(mode: GameMode? = nil) {
+        aiTask?.cancel()
+        stopAutoReplay()
+        if let newMode = mode {
+            if self.mode == .pvp && newMode != .pvp {
+                leavePvpRoom()
+            }
+            self.mode = newMode
+        }
+
+        board = XiangqiEngine.createInitialBoard()
+        turn = .red
+        history = []
+        gameOver = false
+        winner = nil
+        gameOverReason = ""
+        isAIThinking = false
+        selectedSquare = nil
+        legalMovesForSelected = []
+        lastMove = nil
+        coachHighlightMove = nil
+        inCheckSide = nil
+        replayIndex = nil
+        lastEloDelta = nil
+
+        if self.mode == .ai {
+            switch sidePreference {
+            case .random: playerSide = Bool.random() ? .red : .black
+            case .red: playerSide = .red
+            case .black: playerSide = .black
+            }
+            if turn != playerSide {
+                triggerAIMove()
+            }
+        } else if self.mode == .local {
+            playerSide = .red
+        }
+    }
+
+    func canHumanInteract() -> Bool {
+        guard replayIndex == nil, !gameOver else { return false }
+        switch mode {
+        case .ai: return !isAIThinking && turn == playerSide
+        case .local: return true
+        case .pvp:
+            guard let room = pvpRoom, room.status == "playing" else { return false }
+            return turn == playerSide
+        }
+    }
+
+    func handleSquareTap(r: Int, c: Int) {
+        guard canHumanInteract() else { return }
+
+        if let sel = selectedSquare {
+            if sel.r == r && sel.c == c {
+                selectedSquare = nil
+                legalMovesForSelected = []
+                return
+            }
+            if let move = legalMovesForSelected.first(where: { $0.toR == r && $0.toC == c }) {
+                executeMove(move, isRemoteOrAI: false)
+                return
+            }
+        }
+
+        if let piece = board[r][c], piece.side == turn {
+            selectedSquare = BoardSquare(r: r, c: c)
+            legalMovesForSelected = XiangqiEngine.getLegalMovesForSquare(board, r: r, c: c)
+            SoundManager.shared.playSelect()
+        } else {
+            selectedSquare = nil
+            legalMovesForSelected = []
+        }
+    }
+
+    func executeMove(_ move: Move, isRemoteOrAI: Bool) {
+        let boardBefore = board
+        let movingSide = turn
+        let captured = boardBefore[move.toR][move.toC]
+        let notation = XiangqiEngine.toNotation(boardBefore: boardBefore, move: move)
+        let nextBoard = XiangqiEngine.applyMove(boardBefore, move: move)
+        let oppSide = movingSide.opposite
+        let oppInCheck = XiangqiEngine.isInCheck(nextBoard, side: oppSide)
+
+        board = nextBoard
+        turn = oppSide
+        lastMove = move
+        selectedSquare = nil
+        legalMovesForSelected = []
+        coachHighlightMove = nil
+        inCheckSide = oppInCheck ? oppSide : nil
+
+        let record = MoveRecord(
+            move: move,
+            side: movingSide,
+            notation: notation,
+            captured: captured,
+            boardBefore: boardBefore,
+            boardAfter: nextBoard,
+            isCheck: oppInCheck
+        )
+        history.append(record)
+
+        if oppInCheck {
+            SoundManager.shared.playCheck()
+        } else if captured != nil {
+            SoundManager.shared.playCapture()
+        } else {
+            SoundManager.shared.playMove()
+        }
+
+        // Check mate / stalemate
+        let oppLegal = XiangqiEngine.getLegalMoves(nextBoard, side: oppSide)
+        if oppLegal.isEmpty {
+            finishGame(winner: movingSide, reason: oppInCheck ? "Chiếu bí" : "Hết nước đi")
+        }
+
+        if mode == .pvp && !isRemoteOrAI, let rid = pvpRoomId, let tok = pvpToken {
+            Task {
+                if let updated = try? await pvpService.sendMove(roomId: rid, token: tok, move: move, notation: notation) {
+                    self.applyPvpRoomState(updated)
+                }
+            }
+        } else if mode == .ai && !gameOver && !isRemoteOrAI {
+            // Evaluate move quality for coach reaction in background
+            let prevNotes = history.dropLast().map(\.notation)
+            let apiKey = geminiApiKey
+            let pSide = playerSide
+            let histSnap = history
+            let turnSnap = turn
+            let boardSnap = board
+
+            Task.detached(priority: .utility) {
+                let eval = XiangqiAI.shared.evaluateMoveQuality(
+                    boardBefore: boardBefore,
+                    actualMove: move,
+                    playerSide: movingSide,
+                    historyNotations: prevNotes
+                )
+                if eval.drop >= 240, let best = eval.bestMove {
+                    let bestNote = XiangqiEngine.toNotation(boardBefore: boardBefore, move: best)
+                    if bestNote != notation {
+                        let reaction = await XiangqiCoach.reactToBadMove(
+                            actualNotation: notation,
+                            bestNotation: bestNote,
+                            drop: eval.drop,
+                            board: boardSnap,
+                            turn: turnSnap,
+                            history: histSnap,
+                            playerSide: pSide,
+                            apiKey: apiKey
+                        )
+                        await MainActor.run {
+                            self.appendChat(sender: .coach, text: reaction)
+                        }
+                    }
+                }
+            }
+
+            if turn != playerSide {
+                triggerAIMove()
+            }
+        }
+    }
+
+    private func triggerAIMove() {
+        isAIThinking = true
+        let boardSnap = board
+        let aiSide = playerSide.opposite
+        let level = aiLevel
+        let notes = history.map(\.notation)
+        let recentKeys = history.suffix(12).map { XiangqiAI.boardKey($0.boardAfter, turn: $0.side.opposite) }
+
+        aiTask?.cancel()
+        aiTask = Task.detached(priority: .userInitiated) {
+            // Brief natural delay so user sees their own move settle
+            try? await Task.sleep(for: .milliseconds(220))
+            if Task.isCancelled { return }
+            let move = XiangqiAI.shared.chooseBestMove(
+                board: boardSnap,
+                aiSide: aiSide,
+                level: level,
+                historyNotations: notes,
+                recentPositions: recentKeys
+            )
+            await MainActor.run {
+                guard !Task.isCancelled, self.mode == .ai, !self.gameOver else { return }
+                self.isAIThinking = false
+                if let move {
+                    self.executeMove(move, isRemoteOrAI: true)
+                }
+            }
+        }
+    }
+
+    func resignGame() {
+        guard !gameOver else { return }
+        if mode == .pvp, let rid = pvpRoomId, let tok = pvpToken {
+            Task {
+                if let room = try? await pvpService.resign(roomId: rid, token: tok) {
+                    self.applyPvpRoomState(room)
+                }
+            }
+            return
+        }
+        let loseSide = (mode == .local) ? turn : playerSide
+        finishGame(winner: loseSide.opposite, reason: "Đầu hàng")
+    }
+
+    private func finishGame(winner: Side?, reason: String) {
+        gameOver = true
+        self.winner = winner
+        gameOverReason = reason
+        isAIThinking = false
+
+        let didWin = (winner == playerSide)
+        SoundManager.shared.playGameOver(win: didWin)
+
+        if mode == .ai, let winner {
+            let botElo = 800 + (aiLevel - 1) * 150
+            let expected = 1.0 / (1.0 + pow(10.0, Double(botElo - playerElo) / 400.0))
+            let actual = winner == playerSide ? 1.0 : 0.0
+            let delta = Int((32.0 * (actual - expected)).rounded())
+            playerElo = max(400, playerElo + delta)
+            lastEloDelta = delta
+            if winner == playerSide {
+                winStreak += 1
+            } else {
+                winStreak = 0
+            }
+        }
+    }
+
+    // MARK: - Replay
+    func jumpToReplay(_ idx: Int?) {
+        stopAutoReplay()
+        guard !history.isEmpty else {
+            replayIndex = nil
+            return
+        }
+        if let idx {
+            let clamped = min(max(0, idx), history.count)
+            replayIndex = clamped == history.count ? nil : clamped
+        } else {
+            replayIndex = nil
+        }
+    }
+
+    func toggleAutoReplay() {
+        if isAutoReplaying {
+            stopAutoReplay()
+            return
+        }
+        guard !history.isEmpty else { return }
+        isAutoReplaying = true
+        if replayIndex == nil || replayIndex == history.count {
+            replayIndex = 0
+        }
+        autoReplayTask = Task {
+            while !Task.isCancelled && isAutoReplaying {
+                try? await Task.sleep(for: .milliseconds(850))
+                if Task.isCancelled { break }
+                let cur = replayIndex ?? 0
+                if cur + 1 >= history.count {
+                    replayIndex = nil
+                    isAutoReplaying = false
+                    break
+                } else {
+                    replayIndex = cur + 1
+                }
+            }
+        }
+    }
+
+    func stopAutoReplay() {
+        isAutoReplaying = false
+        autoReplayTask?.cancel()
+        autoReplayTask = nil
+    }
+
+    // MARK: - Coach & Chat
+    func appendChat(sender: ChatMessage.Sender, text: String, suggestedMove: Move? = nil) {
+        chatMessages.append(ChatMessage(sender: sender, text: text, suggestedMove: suggestedMove))
+        if sender != .user {
+            unreadChatCount += 1
+        }
+    }
+
+    func sendChatMessage(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        if mode == .pvp, let rid = pvpRoomId, let tok = pvpToken {
+            Task {
+                if let room = try? await pvpService.sendChat(roomId: rid, token: tok, text: trimmed) {
+                    self.applyPvpRoomState(room)
+                }
+            }
+            return
+        }
+
+        appendChat(sender: .user, text: trimmed)
+        isCoachTyping = true
+        let boardSnap = board
+        let turnSnap = turn
+        let histSnap = history
+        let pSide = playerSide
+        let isOver = gameOver
+        let key = geminiApiKey
+
+        Task {
+            let reply = await XiangqiCoach.answerQuestion(
+                userText: trimmed,
+                board: boardSnap,
+                turn: turnSnap,
+                history: histSnap,
+                playerSide: pSide,
+                gameOver: isOver,
+                apiKey: key
+            )
+            self.isCoachTyping = false
+            self.coachHighlightMove = reply.highlightMove
+            self.appendChat(sender: .coach, text: reply.text, suggestedMove: reply.highlightMove)
+        }
+    }
+
+    // MARK: - Saves
+    private var savesFileURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("xiangqi_saves.json")
+    }
+
+    func loadSavedGames() {
+        guard let data = try? Data(contentsOf: savesFileURL),
+              let decoded = try? JSONDecoder().decode([SavedGame].self, from: data) else {
+            savedGames = []
+            return
+        }
+        savedGames = decoded.sorted { $0.date > $1.date }
+    }
+
+    func saveCurrentGame(name: String) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd/MM HH:mm"
+        let finalName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Ván \(formatter.string(from: Date()))"
+            : name.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let save = SavedGame(
+            id: UUID(),
+            name: finalName,
+            date: Date(),
+            mode: mode == .pvp ? .local : mode,
+            aiLevel: aiLevel,
+            playerSide: playerSide,
+            turn: turn,
+            board: board,
+            history: history
+        )
+        savedGames.insert(save, at: 0)
+        persistSaves()
+    }
+
+    func loadGame(_ save: SavedGame) {
+        aiTask?.cancel()
+        stopAutoReplay()
+        if mode == .pvp {
+            leavePvpRoom()
+        }
+        mode = save.mode
+        aiLevel = save.aiLevel
+        playerSide = save.playerSide
+        turn = save.turn
+        board = save.board
+        history = save.history
+        lastMove = save.history.last?.move
+        inCheckSide = XiangqiEngine.isInCheck(board, side: turn) ? turn : nil
+        gameOver = XiangqiEngine.getLegalMoves(board, side: turn).isEmpty
+        winner = gameOver ? turn.opposite : nil
+        gameOverReason = gameOver ? "Chiếu bí" : ""
+        replayIndex = nil
+        selectedSquare = nil
+        legalMovesForSelected = []
+        coachHighlightMove = nil
+        lastEloDelta = nil
+        isAIThinking = false
+
+        if mode == .ai && !gameOver && turn != playerSide {
+            triggerAIMove()
+        }
+    }
+
+    func deleteSave(_ save: SavedGame) {
+        savedGames.removeAll { $0.id == save.id }
+        persistSaves()
+    }
+
+    private func persistSaves() {
+        if let data = try? JSONEncoder().encode(savedGames) {
+            try? data.write(to: savesFileURL)
+        }
+    }
+
+    // MARK: - PvP Room Handling
+    func createPvpRoom(hostSide: SidePreference, gameTimeSec: String, moveTimeoutSec: String) async {
+        pvpError = nil
+        do {
+            let resp = try await pvpService.createRoom(hostSide: hostSide, gameTimeSec: gameTimeSec, moveTimeoutSec: moveTimeoutSec)
+            guard resp.ok, let rid = resp.roomId, let tok = resp.playerToken, let sideStr = resp.side, let side = Side(rawValue: sideStr) else {
+                pvpError = resp.error ?? "Không tạo được phòng."
+                return
+            }
+            pvpRoomId = rid
+            pvpToken = tok
+            mode = .pvp
+            startNewGame(mode: .pvp)
+            playerSide = side
+            pvpSeenChatIds.removeAll()
+            chatMessages = [ChatMessage(sender: .system, text: "Đã tạo phòng **\(rid)**. Chia sẻ mã phòng cho bạn bè để bắt đầu!")]
+            if let room = resp.room {
+                applyPvpRoomState(room)
+            }
+            pvpService.connectStream(roomId: rid) { [weak self] updated in
+                self?.applyPvpRoomState(updated)
+            }
+        } catch {
+            pvpError = "Lỗi kết nối server: \(error.localizedDescription)"
+        }
+    }
+
+    func joinPvpRoom(roomId: String) async -> Bool {
+        pvpError = nil
+        let rid = roomId.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !rid.isEmpty else {
+            pvpError = "Vui lòng nhập mã phòng."
+            return false
+        }
+        let savedTok = UserDefaults.standard.string(forKey: "xiangqi_pvp_token_\(rid)")
+        do {
+            let resp = try await pvpService.joinRoom(roomId: rid, savedToken: savedTok)
+            guard resp.ok, let finalRid = resp.roomId, let tok = resp.playerToken, let sideStr = resp.side, let side = Side(rawValue: sideStr) else {
+                pvpError = resp.error ?? "Không thể vào phòng."
+                return false
+            }
+            UserDefaults.standard.set(tok, forKey: "xiangqi_pvp_token_\(finalRid)")
+            pvpRoomId = finalRid
+            pvpToken = tok
+            mode = .pvp
+            startNewGame(mode: .pvp)
+            playerSide = side
+            pvpSeenChatIds.removeAll()
+            chatMessages = [ChatMessage(sender: .system, text: "Đã vào phòng **\(finalRid)** (Phe **\(side.displayName)**).")]
+            if let room = resp.room {
+                applyPvpRoomState(room)
+            }
+            pvpService.connectStream(roomId: finalRid) { [weak self] updated in
+                self?.applyPvpRoomState(updated)
+            }
+            return true
+        } catch {
+            pvpError = "Lỗi kết nối server: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func leavePvpRoom() {
+        pvpService.disconnectStream()
+        pvpClockTask?.cancel()
+        pvpClockTask = nil
+        pvpRoomId = nil
+        pvpToken = nil
+        pvpRoom = nil
+    }
+
+    func applyPvpRoomState(_ room: PvPRoomState) {
+        pvpRoom = room
+        pvpRedTimeMs = room.redTimeMs ?? 0
+        pvpBlackTimeMs = room.blackTimeMs ?? 0
+        pvpMoveTimeLeftMs = room.moveTimeLeftMs
+
+        // Sync moves if server has more moves
+        let serverHistory = room.history ?? []
+        if serverHistory.count > history.count {
+            var rebuiltBoard = XiangqiEngine.createInitialBoard()
+            var rebuiltHistory: [MoveRecord] = []
+            for item in serverHistory {
+                let m = Move(fromR: item.move.fromR, fromC: item.move.fromC, toR: item.move.toR, toC: item.move.toC)
+                let side = Side(rawValue: item.side) ?? .red
+                let cap = rebuiltBoard[m.toR][m.toC]
+                let note = item.notation ?? XiangqiEngine.toNotation(boardBefore: rebuiltBoard, move: m)
+                let nextB = XiangqiEngine.applyMove(rebuiltBoard, move: m)
+                let chk = XiangqiEngine.isInCheck(nextB, side: side.opposite)
+                rebuiltHistory.append(MoveRecord(move: m, side: side, notation: note, captured: cap, boardBefore: rebuiltBoard, boardAfter: nextB, isCheck: chk))
+                rebuiltBoard = nextB
+            }
+            board = rebuiltBoard
+            history = rebuiltHistory
+            lastMove = rebuiltHistory.last?.move
+            turn = Side(rawValue: room.turn ?? "r") ?? .red
+            inCheckSide = XiangqiEngine.isInCheck(board, side: turn) ? turn : nil
+            if let last = rebuiltHistory.last, last.side != playerSide {
+                if last.isCheck { SoundManager.shared.playCheck() }
+                else if last.captured != nil { SoundManager.shared.playCapture() }
+                else { SoundManager.shared.playMove() }
+            }
+        }
+
+        for msg in (room.chat ?? []) where !pvpSeenChatIds.contains(msg.id) {
+            pvpSeenChatIds.insert(msg.id)
+            let s = Side(rawValue: msg.side ?? "")
+            let sender: ChatMessage.Sender = (s == playerSide) ? .user : .opponent
+            appendChat(sender: sender, text: msg.text)
+        }
+
+        if room.status == "finished" && !gameOver {
+            let winSide = room.winner.flatMap { Side(rawValue: $0) }
+            finishGame(winner: winSide, reason: room.reason ?? "Kết thúc")
+        }
+
+        startPvpClockTickerIfNeeded()
+    }
+
+    private func startPvpClockTickerIfNeeded() {
+        pvpClockTask?.cancel()
+        guard mode == .pvp, pvpRoom?.status == "playing", !gameOver else { return }
+        pvpClockTask = Task {
+            while !Task.isCancelled && pvpRoom?.status == "playing" && !gameOver {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { break }
+                if turn == .red && pvpRedTimeMs > 0 { pvpRedTimeMs = max(0, pvpRedTimeMs - 1000) }
+                if turn == .black && pvpBlackTimeMs > 0 { pvpBlackTimeMs = max(0, pvpBlackTimeMs - 1000) }
+                if let mLeft = pvpMoveTimeLeftMs, mLeft > 0 {
+                    pvpMoveTimeLeftMs = max(0, mLeft - 1000)
+                }
+            }
+        }
+    }
+}

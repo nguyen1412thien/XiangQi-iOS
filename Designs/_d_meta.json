@@ -1,0 +1,18 @@
+{
+  "type": "design",
+  "designSystems": [],
+  "primaryDesignSystem": null,
+  "assets": {
+    "ios-preview": {
+      "versions": [
+        {
+          "path": "ios-preview.html",
+          "createdAt": "2026-12-03T15:48:53.514Z",
+          "status": "needs-review"
+        }
+      ]
+    }
+  },
+  "createdAt": "2026-12-03T15:48:53.589Z",
+  "updatedAt": "2026-12-03T15:48:53.589Z"
+}

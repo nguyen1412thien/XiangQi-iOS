@@ -2,6 +2,20 @@ import Foundation
 import AVFoundation
 import UIKit
 
+enum CheckVoice: String, CaseIterable, Identifiable {
+    case male = "check_zh_cn"
+    case female = "check_zh_cn_alt"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .male: "Nam"
+        case .female: "Nữ"
+        }
+    }
+}
+
 @MainActor
 final class SoundManager {
     static let shared = SoundManager()
@@ -16,6 +30,7 @@ final class SoundManager {
 
     var isHapticsEnabled = true
     var theme: VisualTheme = .classic
+    var checkVoice: CheckVoice = .male
 
     private let playback = AudioPlayback()
 
@@ -43,7 +58,7 @@ final class SoundManager {
 
     func playCheck() {
         if isHapticsEnabled { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
-        play("check_zh_cn", interrupts: true)
+        play(checkVoice.rawValue, interrupts: true)
     }
 
     func playGameStart() {
@@ -100,7 +115,7 @@ private final class AudioPlayback: @unchecked Sendable {
 
         let isSelection = name.hasSuffix("_select")
         let isStart = name.hasSuffix("_start")
-        let isCheckVoice = name == "check_zh_cn"
+        let isCheckVoice = CheckVoice.allCases.contains { $0.rawValue == name }
         let node = isStart ? startNode : (isCheckVoice ? checkNode : (isSelection ? selectionNode : (isCheckImpact ? checkImpactNode : playerNode)))
         if isStart { stop() }
         else if interrupts { selectionNode.stop() }

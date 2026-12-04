@@ -34,6 +34,14 @@ struct SettingsSheet: View {
                         Label("Rung", systemImage: "iphone.radiowaves.left.and.right")
                     }
 
+                    Picker(selection: $vm.checkVoice) {
+                        ForEach(CheckVoice.allCases) { voice in
+                            Text(voice.title).tag(voice)
+                        }
+                    } label: {
+                        Label("Giọng chiếu", systemImage: "waveform")
+                    }
+
                     SecureField("Gemini API Key (tùy chọn)", text: $vm.geminiApiKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -66,7 +74,7 @@ private struct AudioCreditsView: View {
     var body: some View {
         List {
             Section("Âm thanh chiếu tướng") {
-                Text("Âm thanh do người dùng cung cấp, lấy từ tài nguyên game Tencent QQ; đã chuyển từ MP3 sang WAV PCM mono 44,1 kHz và tăng âm lượng nhẹ.")
+                Text("Có thể chọn giữa hai âm do người dùng cung cấp từ tài nguyên game Tencent QQ; các bản MP3 đã chuyển sang WAV PCM mono 44,1 kHz.")
             }
 
             Section("Đền Đá Cổ (Pixel)") {

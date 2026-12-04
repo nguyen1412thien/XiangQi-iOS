@@ -257,7 +257,6 @@ enum XiangqiCoach {
         let lastOppNote = history.last(where: { $0.side == oppSide })?.notation ?? "(chưa đi)"
 
         let prompt = """
-        Bạn là huấn luyện viên Cờ Tướng (Xiangqi) nói tiếng Việt, trả lời ngắn gọn, dễ hiểu.
         Người chơi cầm: \(playerSide.displayName).
         Nước gần nhất của người chơi (\(playerSide.displayName)): \(lastPlayerNote).
         Nước gần nhất của đối thủ (\(oppSide.displayName)): \(lastOppNote).
@@ -289,11 +288,16 @@ enum XiangqiCoach {
         var generationConfig: [String: Any] = ["max_output_tokens": 280]
         if model.hasPrefix("gemini-4-") {
             generationConfig["thinking_level"] = "low"
+            generationConfig["thinking_summaries"] = "none"
         }
 
         let body: [String: Any] = [
             "model": model,
             "input": prompt,
+            "system_instruction": """
+            Bạn là huấn luyện viên Cờ Tướng nói tiếng Việt. Trả lời người chơi tự nhiên, ngắn gọn và dễ hiểu.
+            Chỉ đưa ra câu trả lời cuối cùng bằng tiếng Việt; không xuất dàn ý, tiêu đề tiếng Anh, phân tích nội bộ, hay văn bản hướng dẫn cho chính bạn.
+            """,
             "generation_config": generationConfig,
             "store": false
         ]
@@ -318,15 +322,16 @@ enum XiangqiCoach {
             throw GeminiRequestError.invalidResponse(model: model)
         }
 
-        let directText = json["output_text"] as? String
+        let directText = (json["output_text"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let steps = json["steps"] as? [[String: Any]] ?? []
-        let stepText = steps
-            .filter { $0["type"] as? String == "model_output" }
-            .flatMap { $0["content"] as? [[String: Any]] ?? [] }
+        let finalOutput = steps.last { $0["type"] as? String == "model_output" }
+        let stepText = (finalOutput?["content"] as? [[String: Any]] ?? [])
             .filter { $0["type"] as? String == "text" }
             .compactMap { $0["text"] as? String }
             .joined()
-        let text = (directText ?? stepText).trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = directText.flatMap { $0.isEmpty ? nil : $0 } ?? stepText
         guard !text.isEmpty else {
             throw GeminiRequestError.noText(model: model)
         }

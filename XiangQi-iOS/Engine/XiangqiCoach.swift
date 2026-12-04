@@ -6,6 +6,35 @@ enum XiangqiCoach {
         let highlightMove: Move?
     }
 
+    private enum GeminiRequestError: LocalizedError {
+        case httpStatus(model: String, statusCode: Int, message: String)
+        case invalidResponse(model: String)
+        case noText(model: String)
+        case allModelsFailed([String])
+
+        var errorDescription: String? {
+            switch self {
+            case let .httpStatus(model, statusCode, message):
+                return "\(model) trả lỗi HTTP \(statusCode): \(message)"
+            case let .invalidResponse(model):
+                return "\(model) trả về phản hồi không hợp lệ."
+            case let .noText(model):
+                return "\(model) không trả về nội dung."
+            case let .allModelsFailed(failures):
+                return "Không model Gemini nào gọi được. " + failures.joined(separator: " | ")
+            }
+        }
+    }
+
+    private static let geminiModelPriority = [
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite"
+    ]
+
     private static let knowledgeBase: [(keys: [String], answer: String)] = [
         (["pháo đầu", "phao dau", "đương đầu pháo"],
          "**Pháo đầu** (`C2=5` hoặc `C8=5`) là thế khai cuộc tấn công trực diện vào Tốt giữa (Tốt đầu) và uy hiếp thẳng cung Tướng. Điểm mạnh là tạo thế công nhanh, dễ phối hợp Xe và Mã. Cách đỡ phổ biến nhất là **Bình phong mã** hoặc **Thuận pháo**."),
@@ -240,38 +269,79 @@ enum XiangqiCoach {
         Câu hỏi của người chơi: \(userText)
         """
 
-        let models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
-        var lastErr: Error = URLError(.cannotConnectToHost)
-
-        for model in models {
-            guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent?key=\(apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey)") else {
-                continue
-            }
-            var req = URLRequest(url: url, timeoutInterval: 8)
-            req.httpMethod = "POST"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            let body: [String: Any] = [
-                "contents": [["parts": [["text": prompt]]]],
-                "generationConfig": [
-                    "maxOutputTokens": 280,
-                    "temperature": 0.4
-                ]
-            ]
-            req.httpBody = try JSONSerialization.data(withJSONObject: body)
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            if let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) {
-                if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let candidates = json["candidates"] as? [[String: Any]],
-                   let content = candidates.first?["content"] as? [String: Any],
-                   let parts = content["parts"] as? [[String: Any]],
-                   let text = parts.first?["text"] as? String, !text.isEmpty {
-                    return text
-                }
-            } else {
-                lastErr = URLError(.badServerResponse)
+        var failures: [String] = []
+        for model in geminiModelPriority {
+            do {
+                return try await requestGemini(model: model, apiKey: apiKey, prompt: prompt)
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                failures.append(error.localizedDescription)
             }
         }
-        throw lastErr
+        throw GeminiRequestError.allModelsFailed(failures)
+    }
+
+    private static func requestGemini(model: String, apiKey: String, prompt: String) async throws -> String {
+        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions") else {
+            throw GeminiRequestError.invalidResponse(model: model)
+        }
+
+        var generationConfig: [String: Any] = ["max_output_tokens": 280]
+        if model.hasPrefix("gemini-4-") {
+            generationConfig["thinking_level"] = "low"
+        }
+
+        let body: [String: Any] = [
+            "model": model,
+            "input": prompt,
+            "generation_config": generationConfig,
+            "store": false
+        ]
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw GeminiRequestError.invalidResponse(model: model)
+        }
+        guard (200...299).contains(httpResponse.statusCode) else {
+            throw GeminiRequestError.httpStatus(
+                model: model,
+                statusCode: httpResponse.statusCode,
+                message: apiErrorMessage(from: data)
+            )
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw GeminiRequestError.invalidResponse(model: model)
+        }
+
+        let directText = json["output_text"] as? String
+        let steps = json["steps"] as? [[String: Any]] ?? []
+        let stepText = steps
+            .filter { $0["type"] as? String == "model_output" }
+            .flatMap { $0["content"] as? [[String: Any]] ?? [] }
+            .filter { $0["type"] as? String == "text" }
+            .compactMap { $0["text"] as? String }
+            .joined()
+        let text = (directText ?? stepText).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            throw GeminiRequestError.noText(model: model)
+        }
+        return text
+    }
+
+    private static func apiErrorMessage(from data: Data) -> String {
+        guard
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let error = json["error"] as? [String: Any],
+            let message = error["message"] as? String
+        else {
+            return "Máy chủ không cung cấp chi tiết lỗi."
+        }
+        return String(message.prefix(180))
     }
 
     private static func formatNum(_ v: Double) -> String {

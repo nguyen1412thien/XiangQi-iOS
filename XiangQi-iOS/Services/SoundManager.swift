@@ -33,17 +33,21 @@ final class SoundManager {
 
     func playMove() {
         if isHapticsEnabled { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-        playThemed("move")
+        playThemed("move", interrupts: true)
     }
 
     func playCapture() {
         if isHapticsEnabled { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-        playThemed("capture")
+        playThemed("capture", interrupts: true)
     }
 
     func playCheck() {
         if isHapticsEnabled { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
-        play("check_zh_cn")
+        play("check_zh_cn", interrupts: true)
+    }
+
+    func playGameStart() {
+        playThemed("start", interrupts: true)
     }
 
     func playGameOver(win: Bool) {
@@ -53,13 +57,13 @@ final class SoundManager {
         playThemed(win ? "win" : "loss")
     }
 
-    private func playThemed(_ event: String) {
-        play("\(theme.rawValue)_\(event)")
+    private func playThemed(_ event: String, interrupts: Bool = false) {
+        play("\(theme.rawValue)_\(event)", interrupts: interrupts)
     }
 
-    private func play(_ name: String) {
+    private func play(_ name: String, interrupts: Bool = false) {
         guard isEnabled else { return }
-        playback.enqueue { $0.play(name) }
+        playback.enqueue { $0.play(name, interrupts: interrupts) }
     }
 }
 
@@ -68,6 +72,8 @@ private final class AudioPlayback: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.xiangqi.audio", qos: .userInteractive)
     private let engine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
+    private let selectionNode = AVAudioPlayerNode()
+    private let startNode = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
     private var isConnected = false
     private var clips: [String: AVAudioPCMBuffer] = [:]
@@ -77,15 +83,25 @@ private final class AudioPlayback: @unchecked Sendable {
     }
 
     func stop() {
-        if isConnected { playerNode.stop() }
+        if isConnected {
+            playerNode.stop()
+            selectionNode.stop()
+            startNode.stop()
+        }
     }
 
-    func play(_ name: String) {
+    func play(_ name: String, interrupts: Bool) {
         guard let buffer = clip(named: name) else { return }
         guard startEngineIfNeeded() else { return }
 
-        playerNode.scheduleBuffer(buffer, completionHandler: nil)
-        if !playerNode.isPlaying { playerNode.play() }
+        let isSelection = name.hasSuffix("_select")
+        let isStart = name.hasSuffix("_start")
+        let node = isStart ? startNode : (isSelection ? selectionNode : playerNode)
+        if isStart { stop() }
+        else if interrupts { selectionNode.stop() }
+        let options: AVAudioPlayerNodeBufferOptions = interrupts || isSelection ? .interrupts : []
+        node.scheduleBuffer(buffer, at: nil, options: options, completionHandler: nil)
+        if !node.isPlaying { node.play() }
     }
 
     private func clip(named name: String) -> AVAudioPCMBuffer? {
@@ -116,8 +132,10 @@ private final class AudioPlayback: @unchecked Sendable {
             let session = AVAudioSession.sharedInstance()
             try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
             try? session.setActive(true)
-            engine.attach(playerNode)
-            engine.connect(playerNode, to: engine.mainMixerNode, format: format)
+            for node in [playerNode, selectionNode, startNode] {
+                engine.attach(node)
+                engine.connect(node, to: engine.mainMixerNode, format: format)
+            }
             isConnected = true
         }
 

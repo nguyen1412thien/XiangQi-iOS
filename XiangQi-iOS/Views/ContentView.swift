@@ -56,6 +56,7 @@ struct ContentView: View {
         Group {
             if inGame {
                 gameScreen
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
                     .safeAreaInset(edge: .bottom, spacing: 8) {
                         gameToolbar
                     }

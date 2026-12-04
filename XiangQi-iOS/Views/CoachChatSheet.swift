@@ -44,7 +44,7 @@ struct CoachChatSheet: View {
                     .padding()
                 }
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
-                .scrollDismissesKeyboard(.interactively)
+                .scrollDismissesKeyboard(.never)
                 .onChange(of: vm.chatMessages.last?.id) {
                     proxy.scrollTo(ScrollTarget.latest, anchor: .bottom)
                 }
@@ -74,6 +74,7 @@ struct CoachChatSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationContentInteraction(.scrolls)
     }
 
     private var isSending: Bool { vm.mode == .pvp && vm.pendingPvpChat != nil }

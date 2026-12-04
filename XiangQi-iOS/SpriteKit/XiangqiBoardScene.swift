@@ -544,18 +544,28 @@ final class XiangqiBoardScene: SKScene {
         }])
     }
 
-    private func landing(for node: PieceNode, from elevation: CGFloat, isCapture: Bool = false) -> SKAction {
+    private func landing(
+        for node: PieceNode,
+        from elevation: CGFloat,
+        isCapture: Bool = false,
+        isCheck: Bool = false
+    ) -> SKAction {
         if reduceMotion {
             return elevationAction(for: node, from: elevation, to: 0, duration: 0.075)
         }
 
         // Press the whole face into the board at contact, then let it recover.
         // The square anchor stays fixed and the shadow stays on the board.
-        let duration = isCapture ? 0.22 : 0.18
+        let duration = isCheck ? (isCapture ? 0.15 : 0.13) : (isCapture ? 0.22 : 0.18)
         let raisedScale = 1 + 0.085 * elevation
         let poses: [(time: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat)] = [
             (0, 0.15 * elevation, raisedScale, raisedScale),
-            (0.48, isCapture ? -0.038 : -0.023, isCapture ? 1.075 : 1.04, isCapture ? 0.925 : 0.96),
+            (
+                0.48,
+                isCapture ? -0.038 : (isCheck ? -0.035 : -0.023),
+                isCapture ? 1.075 : (isCheck ? 1.07 : 1.04),
+                isCapture ? 0.925 : (isCheck ? 0.93 : 0.96)
+            ),
             (0.74, isCapture ? 0.024 : 0.016, 0.99, 1.015),
             (1, 0, 1, 1)
         ]
@@ -630,10 +640,9 @@ final class XiangqiBoardScene: SKScene {
         let target = pointFor(r: destination.r, c: destination.c)
         let distance = Double(hypot(target.x - mover.position.x, target.y - mover.position.y) / cellSize)
         let baseTravel = reduceMotion ? 0.12 : min(0.36, 0.22 + 0.022 * distance)
-        let acceleratedCheck = isCheck && !reduceMotion
-        let travel = acceleratedCheck ? baseTravel * 0.85 : baseTravel
+        let travel = isCheck ? baseTravel * (reduceMotion ? 0.75 : 0.58) : baseTravel
         let slide = SKAction.move(to: target, duration: travel)
-        slide.timingMode = acceleratedCheck ? .easeIn : .easeInEaseOut
+        slide.timingMode = isCheck && !reduceMotion ? .easeIn : .easeInEaseOut
 
         let lift = elevationAction(for: mover, from: mover.elevation, to: liftedElevation,
                                    duration: min(reduceMotion ? 0.08 : 0.14, travel))
@@ -650,7 +659,12 @@ final class XiangqiBoardScene: SKScene {
                 self.rebuildHints()
                 if let audioID { self.onMoveContact?(audioID) }
             },
-            landing(for: mover, from: liftedElevation, isCapture: capturedPiece != nil),
+            landing(
+                for: mover,
+                from: liftedElevation,
+                isCapture: capturedPiece != nil,
+                isCheck: isCheck
+            ),
             .run { [weak self, weak mover] in
                 guard let self, let mover else { return }
                 mover.zPosition = 1

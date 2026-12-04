@@ -3,6 +3,8 @@ import SwiftUI
 struct ReplayControls: View {
     @Environment(GameViewModel.self) private var vm
 
+    var onAction: () -> Void = {}
+
     private var position: Int { vm.replayIndex ?? vm.history.count }
 
     var body: some View {
@@ -21,7 +23,7 @@ struct ReplayControls: View {
                 ) {
                     vm.toggleAutoReplay()
                 }
-                control("Nước sau", icon: "chevron.right", disabled: vm.replayIndex == nil) {
+                control("Nước sau", icon: "chevron.right", disabled: position >= vm.history.count) {
                     vm.jumpToReplay(position + 1)
                 }
                 control("Về hiện tại", icon: "forward.end.fill", disabled: vm.replayIndex == nil) {
@@ -34,7 +36,10 @@ struct ReplayControls: View {
     private func control(
         _ title: String, icon: String, disabled: Bool, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            action()
+            onAction()
+        } label: {
             Label(title, systemImage: icon)
                 .labelStyle(.iconOnly)
                 .frame(minWidth: 44, minHeight: 44)

@@ -5,12 +5,10 @@ struct MoveHistorySheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    let onSelectMove: () -> Void
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
-                ReplayControls()
+                ReplayControls(onAction: { dismiss() })
 
                 if vm.history.isEmpty {
                     ContentUnavailableView(
@@ -24,7 +22,6 @@ struct MoveHistorySheet: View {
                             let stepNum = idx + 1
                             let isCurrent = vm.replayIndex == stepNum || (vm.replayIndex == nil && idx == vm.history.count - 1)
                             Button {
-                                onSelectMove()
                                 vm.jumpToReplay(stepNum)
                                 dismiss()
                             } label: {

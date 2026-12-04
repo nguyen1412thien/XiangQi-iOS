@@ -71,7 +71,7 @@ struct ThemeBackdropView: View {
         case .classic: return nil
         case .pixel: return AssetLoader.uiImage(named: "pixel-bg", ext: "jpg", subdirectory: "Assets")
         case .paperMap: return AssetLoader.uiImage(named: "map-bg", ext: "jpg", subdirectory: "Assets")
-        case .nulltale: return AssetLoader.uiImage(named: "frame_dark", ext: "png", subdirectory: "Assets/nulltale")
+        case .nulltale: return nil
         case .forest: return AssetLoader.uiImage(named: "glade-portrait", ext: "png", subdirectory: "Assets/forest")
         }
     }

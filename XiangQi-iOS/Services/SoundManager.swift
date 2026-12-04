@@ -7,20 +7,26 @@ final class SoundManager {
     static let shared = SoundManager()
 
     var isEnabled: Bool = true
+    var isHapticsEnabled: Bool = true
     var profile: SoundProfile = .wood
 
     private let playback = AudioPlayback()
 
     private init() {}
 
+    func selectionChanged() {
+        guard isHapticsEnabled else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
     func playSelect() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if isHapticsEnabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
         guard isEnabled else { return }
         playTone(freq: profile == .stone ? 680 : 520, duration: 0.04, gain: 0.14)
     }
 
     func playMove() {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if isHapticsEnabled { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
         guard isEnabled else { return }
         if profile == .stone {
             playClack(baseFreq: 420, clickFreq: 1100, duration: 0.08, gain: 0.32)
@@ -30,7 +36,7 @@ final class SoundManager {
     }
 
     func playCapture() {
-        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        if isHapticsEnabled { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
         guard isEnabled else { return }
         if profile == .stone {
             playClack(baseFreq: 310, clickFreq: 1350, duration: 0.11, gain: 0.45)
@@ -40,7 +46,7 @@ final class SoundManager {
     }
 
     func playCheck() {
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        if isHapticsEnabled { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         guard isEnabled else { return }
         playTone(freq: 660, duration: 0.12, gain: 0.25)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
@@ -49,7 +55,9 @@ final class SoundManager {
     }
 
     func playGameOver(win: Bool) {
-        UINotificationFeedbackGenerator().notificationOccurred(win ? .success : .error)
+        if isHapticsEnabled {
+            UINotificationFeedbackGenerator().notificationOccurred(win ? .success : .error)
+        }
         guard isEnabled else { return }
         let notes: [Double] = win ? [523.25, 659.25, 783.99, 1046.5] : [392.0, 349.23, 311.13]
         for (i, f) in notes.enumerated() {

@@ -21,6 +21,12 @@ final class GameViewModel {
             SoundManager.shared.isEnabled = isSoundEnabled
         }
     }
+    var isHapticsEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isHapticsEnabled, forKey: "xiangqi_haptics_enabled")
+            SoundManager.shared.isHapticsEnabled = isHapticsEnabled
+        }
+    }
     var aiLevel: Int {
         didSet { UserDefaults.standard.set(aiLevel, forKey: "xiangqi_ai_level") }
     }
@@ -177,6 +183,8 @@ final class GameViewModel {
 
         let soundPref = UserDefaults.standard.object(forKey: "xiangqi_sound_enabled") as? Bool ?? true
         self.isSoundEnabled = soundPref
+        let hapticsPref = UserDefaults.standard.object(forKey: "xiangqi_haptics_enabled") as? Bool ?? true
+        self.isHapticsEnabled = hapticsPref
 
         let lvl = UserDefaults.standard.integer(forKey: "xiangqi_ai_level")
         self.aiLevel = lvl > 0 ? lvl : 5
@@ -189,6 +197,7 @@ final class GameViewModel {
         self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
 
         SoundManager.shared.isEnabled = soundPref
+        SoundManager.shared.isHapticsEnabled = hapticsPref
         SoundManager.shared.profile = visualTheme.soundProfile
         loadSavedGames()
     }

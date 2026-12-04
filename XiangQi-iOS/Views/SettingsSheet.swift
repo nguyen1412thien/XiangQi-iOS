@@ -23,13 +23,23 @@ struct SettingsSheet: View {
                 }
 
                 Section("Âm thanh & Trợ lý") {
-                    Toggle("Âm thanh & Rung", isOn: $vm.isSoundEnabled)
+                    Toggle(isOn: $vm.isSoundEnabled) {
+                        Label(
+                            "Âm thanh",
+                            systemImage: vm.isSoundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill"
+                        )
+                    }
+
+                    Toggle(isOn: $vm.isHapticsEnabled) {
+                        Label("Rung", systemImage: "iphone.radiowaves.left.and.right")
+                    }
 
                     SecureField("Gemini API Key (tùy chọn)", text: $vm.geminiApiKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
             }
+            .scrollDismissesKeyboard(.never)
             .navigationTitle("Cài đặt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -76,7 +76,7 @@ struct GlassModeSegmentedControl: View {
                         let idx = min(max(0, Int((value.location.x - innerPad) / segW)), modes.count - 1)
                         if hoverIndex != idx {
                             if hoverIndex != nil {
-                                UISelectionFeedbackGenerator().selectionChanged()
+                                SoundManager.shared.selectionChanged()
                             }
                             hoverIndex = idx
                         }
@@ -88,7 +88,7 @@ struct GlassModeSegmentedControl: View {
                         dragCenterX = nil
                         hoverIndex = nil
                         if chosen != selectedMode || chosen == .pvp {
-                            UISelectionFeedbackGenerator().selectionChanged()
+                            SoundManager.shared.selectionChanged()
                             onSelect(chosen)
                         }
                     }

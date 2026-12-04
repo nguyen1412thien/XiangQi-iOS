@@ -18,8 +18,7 @@ struct PvPLobbySheet: View {
 
     private enum RoomAction { case create, join, leave }
 
-    private let context = CIContext()
-    private let qrFilter = CIFilter.qrCodeGenerator()
+    private static let qrContext = CIContext()
 
     var body: some View {
         NavigationStack {
@@ -39,7 +38,7 @@ struct PvPLobbySheet: View {
                             Text(vm.playerSide.displayName)
                                 .foregroundStyle(vm.playerSide == .red ? .red : .primary)
                         }
-                        if let qrImg = generateQRCode(from: "https://xiangqi-server-uwks.onrender.com/?room=\(rid)") {
+                        if let qrImg = generateQRCode(from: "https://xiangqi-web.onrender.com/?room=\(rid)") {
                             HStack {
                                 Spacer()
                                 Image(uiImage: qrImg)
@@ -146,6 +145,16 @@ struct PvPLobbySheet: View {
         }
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled(pendingAction != nil)
+        .onChange(of: playingRoomID) { _, roomID in
+            guard roomID != nil, pendingAction != .join else { return }
+            onEnterRoom()
+            dismiss()
+        }
+    }
+
+    private var playingRoomID: String? {
+        guard vm.mode == .pvp, let room = vm.pvpRoom, room.status == "playing" else { return nil }
+        return room.roomId
     }
 
     private func request(_ action: RoomAction) {
@@ -177,9 +186,10 @@ struct PvPLobbySheet: View {
     }
 
     private func generateQRCode(from string: String) -> UIImage? {
+        let qrFilter = CIFilter.qrCodeGenerator()
         qrFilter.message = Data(string.utf8)
         guard let outputImage = qrFilter.outputImage,
-              let cgimg = context.createCGImage(outputImage, from: outputImage.extent) else {
+              let cgimg = Self.qrContext.createCGImage(outputImage, from: outputImage.extent) else {
             return nil
         }
         return UIImage(cgImage: cgimg)

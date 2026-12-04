@@ -204,13 +204,6 @@ enum VisualTheme: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var soundProfile: SoundProfile {
-        switch self {
-        case .pixel, .nulltale: return .stone
-        case .classic, .paperMap: return .wood
-        }
-    }
-
     var accentColor: Color {
         switch self {
         case .classic: return Color(red: 0.85, green: 0.65, blue: 0.32)
@@ -259,10 +252,6 @@ enum SidePreference: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-enum SoundProfile: String, Sendable {
-    case wood
-    case stone
-}
 
 struct AILevelInfo {
     static let names: [Int: String] = [

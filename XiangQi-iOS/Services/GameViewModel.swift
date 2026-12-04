@@ -9,7 +9,7 @@ final class GameViewModel {
     var visualTheme: VisualTheme {
         didSet {
             UserDefaults.standard.set(visualTheme.rawValue, forKey: "xiangqi_visual_theme")
-            SoundManager.shared.profile = visualTheme.soundProfile
+            SoundManager.shared.theme = visualTheme
         }
     }
     var pieceStyle: PieceStyle {
@@ -195,7 +195,7 @@ final class GameViewModel {
 
         SoundManager.shared.isEnabled = soundPref
         SoundManager.shared.isHapticsEnabled = hapticsPref
-        SoundManager.shared.profile = visualTheme.soundProfile
+        SoundManager.shared.theme = visualTheme
         loadSavedGames()
     }
 

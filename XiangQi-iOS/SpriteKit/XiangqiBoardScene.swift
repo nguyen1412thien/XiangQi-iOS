@@ -5,6 +5,7 @@ import UIKit
 @MainActor
 final class XiangqiBoardScene: SKScene {
     var onMoveContact: ((UUID) -> Void)?
+    var onCheckCue: ((UUID) -> Void)?
     private var awaitingMoveContact = false
 
     var onSquareTapped: ((Int, Int) -> Void)?
@@ -646,7 +647,16 @@ final class XiangqiBoardScene: SKScene {
 
         let lift = elevationAction(for: mover, from: mover.elevation, to: liftedElevation,
                                    duration: min(reduceMotion ? 0.08 : 0.14, travel))
-        let motion = SKAction.group([slide, lift])
+        var motionActions = [slide, lift]
+        if isCheck, let audioID {
+            let lead = min(0.04, travel * 0.25)
+            let checkCue = SKAction.sequence([
+                .wait(forDuration: max(0, travel - lead)),
+                .run { [weak self] in self?.onCheckCue?(audioID) }
+            ])
+            motionActions.append(checkCue)
+        }
+        let motion = SKAction.group(motionActions)
 
         mover.run(.sequence([
             motion,

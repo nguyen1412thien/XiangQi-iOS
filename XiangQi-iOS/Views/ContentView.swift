@@ -331,6 +331,7 @@ struct ContentView: View {
             inCheckSide: vm.replayIndex == nil ? vm.inCheckSide : nil,
             moveAudioID: vm.moveAudioID,
             onMoveContact: { vm.playMoveAudio(id: $0) },
+            onCheckCue: { vm.playCheckAudio(id: $0) },
             onSquareTapped: { vm.handleSquareTap(r: $0, c: $1) }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)

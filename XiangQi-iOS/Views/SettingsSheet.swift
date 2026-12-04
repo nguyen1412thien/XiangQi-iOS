@@ -66,7 +66,7 @@ private struct AudioCreditsView: View {
     var body: some View {
         List {
             Section("Giọng chiếu tướng") {
-                Text("“将军” © 2009 Yue Tan, The Shtooka Project. Bản thu được chuyển từ Ogg sang WAV.")
+                Text("“将军” © 2009 Yue Tan, The Shtooka Project. Bản thu được chuyển từ Ogg sang WAV và tăng mức âm nhẹ.")
                 Link("Bản thu gốc", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Zh-jiangjun.ogg")!)
                 Link("Giấy phép CC BY-SA 3.0 US", destination: URL(string: "https://creativecommons.org/licenses/by-sa/3.0/us/")!)
             }

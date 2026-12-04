@@ -15,6 +15,7 @@ struct SpriteKitBoardView: UIViewRepresentable {
     let inCheckSide: Side?
     let moveAudioID: UUID?
     let onMoveContact: (UUID) -> Void
+    let onCheckCue: (UUID) -> Void
     let onSquareTapped: (Int, Int) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -47,6 +48,7 @@ struct SpriteKitBoardView: UIViewRepresentable {
 
     private func configure(_ scene: XiangqiBoardScene) {
         scene.onMoveContact = onMoveContact
+        scene.onCheckCue = onCheckCue
         scene.onSquareTapped = onSquareTapped
         scene.updateState(
             board: board,

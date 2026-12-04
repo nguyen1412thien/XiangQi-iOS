@@ -42,6 +42,7 @@ final class GameViewModel {
 
     // MARK: - Game State
     private var pendingMoveAudio: MoveRecord?
+    private var preplayedCheckAudioID: UUID?
     var moveAudioID: UUID? { replayIndex == nil ? pendingMoveAudio?.id : nil }
 
     var mode: GameMode = .ai
@@ -220,6 +221,7 @@ final class GameViewModel {
         turn = .red
         history = []
         pendingMoveAudio = nil
+        preplayedCheckAudioID = nil
         gameOver = false
         winner = nil
         gameOverReason = ""
@@ -320,6 +322,7 @@ final class GameViewModel {
         history.append(record)
 
         pendingMoveAudio = record
+        preplayedCheckAudioID = nil
 
         // Check mate / stalemate
         if !XiangqiEngine.hasLegalMove(nextBoard, side: oppSide) {
@@ -436,13 +439,28 @@ final class GameViewModel {
         finishGame(winner: loseSide.opposite, reason: "Đầu hàng")
     }
 
+    func playCheckAudio(id: UUID) {
+        guard let record = pendingMoveAudio, record.id == id, record.isCheck,
+              replayIndex == nil, record.boardAfter == board,
+              preplayedCheckAudioID != id else { return }
+        preplayedCheckAudioID = id
+        SoundManager.shared.playCheck()
+    }
+
     func playMoveAudio(id: UUID) {
         guard let record = pendingMoveAudio, record.id == id,
               replayIndex == nil, record.boardAfter == board else { return }
+        let checkWasPreplayed = preplayedCheckAudioID == id
         pendingMoveAudio = nil
+        preplayedCheckAudioID = nil
 
         if record.isCheck {
-            SoundManager.shared.playCheck()
+            if !checkWasPreplayed { SoundManager.shared.playCheck() }
+            if record.captured != nil {
+                SoundManager.shared.playCapture(isCheck: true)
+            } else {
+                SoundManager.shared.playMove(isCheck: true)
+            }
         } else if record.captured != nil {
             SoundManager.shared.playCapture()
         } else {
@@ -477,7 +495,10 @@ final class GameViewModel {
     // MARK: - Replay
     func jumpToReplay(_ idx: Int?) {
         stopAutoReplay()
-        if idx != nil { pendingMoveAudio = nil }
+        if idx != nil {
+            pendingMoveAudio = nil
+            preplayedCheckAudioID = nil
+        }
         guard !history.isEmpty else {
             replayIndex = nil
             return
@@ -497,6 +518,7 @@ final class GameViewModel {
         guard !history.isEmpty else { return }
         isAutoReplaying = true
         pendingMoveAudio = nil
+        preplayedCheckAudioID = nil
         if replayIndex == nil || replayIndex == history.count {
             replayIndex = 0
         }
@@ -629,6 +651,7 @@ final class GameViewModel {
 
     func loadGame(_ save: SavedGame) {
         pendingMoveAudio = nil
+        preplayedCheckAudioID = nil
         aiTask?.cancel()
         stopAutoReplay()
         if mode == .pvp {
@@ -967,6 +990,7 @@ final class GameViewModel {
             inCheckSide = XiangqiEngine.isInCheck(board, side: turn) ? turn : nil
             if !gameChanged, !legacyRestart, rebuiltHistory.count > previousHistory.count, let last = rebuiltHistory.last {
                 pendingMoveAudio = replayIndex == nil ? last : nil
+                preplayedCheckAudioID = nil
             }
         }
 

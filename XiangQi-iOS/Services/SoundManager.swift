@@ -31,14 +31,14 @@ final class SoundManager {
         playThemed("select")
     }
 
-    func playMove() {
+    func playMove(isCheck: Bool = false) {
         if isHapticsEnabled { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-        playThemed("move", interrupts: true)
+        playThemed("move", interrupts: true, isCheckImpact: isCheck)
     }
 
-    func playCapture() {
+    func playCapture(isCheck: Bool = false) {
         if isHapticsEnabled { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-        playThemed("capture", interrupts: true)
+        playThemed("capture", interrupts: true, isCheckImpact: isCheck)
     }
 
     func playCheck() {
@@ -57,13 +57,13 @@ final class SoundManager {
         playThemed(win ? "win" : "loss")
     }
 
-    private func playThemed(_ event: String, interrupts: Bool = false) {
-        play("\(theme.rawValue)_\(event)", interrupts: interrupts)
+    private func playThemed(_ event: String, interrupts: Bool = false, isCheckImpact: Bool = false) {
+        play("\(theme.rawValue)_\(event)", interrupts: interrupts, isCheckImpact: isCheckImpact)
     }
 
-    private func play(_ name: String, interrupts: Bool = false) {
+    private func play(_ name: String, interrupts: Bool = false, isCheckImpact: Bool = false) {
         guard isEnabled else { return }
-        playback.enqueue { $0.play(name, interrupts: interrupts) }
+        playback.enqueue { $0.play(name, interrupts: interrupts, isCheckImpact: isCheckImpact) }
     }
 }
 
@@ -74,6 +74,8 @@ private final class AudioPlayback: @unchecked Sendable {
     private let playerNode = AVAudioPlayerNode()
     private let selectionNode = AVAudioPlayerNode()
     private let startNode = AVAudioPlayerNode()
+    private let checkNode = AVAudioPlayerNode()
+    private let checkImpactNode = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
     private var isConnected = false
     private var clips: [String: AVAudioPCMBuffer] = [:]
@@ -87,19 +89,23 @@ private final class AudioPlayback: @unchecked Sendable {
             playerNode.stop()
             selectionNode.stop()
             startNode.stop()
+            checkNode.stop()
+            checkImpactNode.stop()
         }
     }
 
-    func play(_ name: String, interrupts: Bool) {
+    func play(_ name: String, interrupts: Bool, isCheckImpact: Bool) {
         guard let buffer = clip(named: name) else { return }
         guard startEngineIfNeeded() else { return }
 
         let isSelection = name.hasSuffix("_select")
         let isStart = name.hasSuffix("_start")
-        let node = isStart ? startNode : (isSelection ? selectionNode : playerNode)
+        let isCheckVoice = name == "check_zh_cn"
+        let node = isStart ? startNode : (isCheckVoice ? checkNode : (isSelection ? selectionNode : (isCheckImpact ? checkImpactNode : playerNode)))
         if isStart { stop() }
         else if interrupts { selectionNode.stop() }
         let options: AVAudioPlayerNodeBufferOptions = interrupts || isSelection ? .interrupts : []
+        if isCheckImpact { checkImpactNode.volume = 0.85 }
         node.scheduleBuffer(buffer, at: nil, options: options, completionHandler: nil)
         if !node.isPlaying { node.play() }
     }
@@ -132,7 +138,7 @@ private final class AudioPlayback: @unchecked Sendable {
             let session = AVAudioSession.sharedInstance()
             try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
             try? session.setActive(true)
-            for node in [playerNode, selectionNode, startNode] {
+            for node in [playerNode, selectionNode, startNode, checkNode, checkImpactNode] {
                 engine.attach(node)
                 engine.connect(node, to: engine.mainMixerNode, format: format)
             }

@@ -38,7 +38,7 @@ struct PvPLobbySheet: View {
                             Text(vm.playerSide.displayName)
                                 .foregroundStyle(vm.playerSide == .red ? .red : .primary)
                         }
-                        if let qrImg = generateQRCode(from: "https://xiangqi-web.onrender.com/?room=\(rid)") {
+                        if let qrImg = generateQRCode(from: "https://chinesechess-yqxn.onrender.com/?room=\(rid)") {
                             HStack {
                                 Spacer()
                                 Image(uiImage: qrImg)

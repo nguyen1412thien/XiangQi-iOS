@@ -78,6 +78,7 @@ struct ContentView: View {
                     ThemeBackdropView(theme: vm.visualTheme)
                         .opacity(colorScheme == .dark ? 0.48 : 0.12)
                         .accessibilityHidden(true)
+                        .allowsHitTesting(false)
                 }
             }
         }
@@ -89,6 +90,7 @@ struct ContentView: View {
                 vm.suspendPvpRoom()
             }
         }
+        .onChange(of: vm.gameOver) { showsRematchChoices = false }
         .onChange(of: vm.pvpRoom?.gameId) { showsRematchChoices = false }
         .onChange(of: vm.visibleRematchOffer?.id) { showsRematchChoices = false }
         .sheet(item: $sheet) { panel in
@@ -129,11 +131,16 @@ struct ContentView: View {
             Button(action.actionTitle, role: .destructive) {
                 switch action {
                 case .resign: vm.resignGame()
-                case .newGame: vm.startNewGame()
+                case .newGame:
+                    if vm.mode == .ai {
+                        sheet = .aiSetup
+                    } else {
+                        vm.startNewGame()
+                    }
                 case .mainMenu: returnToMainMenu()
                 }
             }
-            Button("Tiếp tục chơi", role: .cancel) {}
+            Button(action == .newGame ? "Tiếp tục" : "Tiếp tục chơi", role: .cancel) {}
         } message: { action in
             Text(action.message)
         }
@@ -380,15 +387,7 @@ struct ContentView: View {
             }
 
             if vm.mode == .pvp, vm.pvpRoom != nil {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        matchClock
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        matchClock
-                    }
-                }
-                .font(.caption.monospacedDigit().weight(.semibold))
+                MatchClockView(vm: vm)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -397,37 +396,30 @@ struct ContentView: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
     }
 
-    @ViewBuilder
-    private var matchClock: some View {
-        Text("Đỏ: \(formatMs(vm.pvpRedTimeMs))")
-            .foregroundStyle(.red)
-            .fixedSize(horizontal: true, vertical: false)
-        Text("Đen: \(formatMs(vm.pvpBlackTimeMs))")
-            .fixedSize(horizontal: true, vertical: false)
-        if let remaining = vm.pvpMoveTimeLeftMs {
-            Text("Nước: \(max(0, remaining / 1000))s")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
     private let toolbarHeight: CGFloat = 62
 
     private var gameToolbar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
                 HStack(spacing: 0) {
-                    toolbarButton("Biên bản", icon: "list.bullet.rectangle") {
+                    toolbarButton("Biên bản", icon: "list.number") {
                         sheet = .moves
                     }
-                    toolbarButton(vm.mode == .pvp ? "Chat" : "Cố vấn", icon: vm.mode == .pvp ? "bubble.left.and.bubble.right" : "lightbulb",
-                                  badge: vm.unreadChatCount) { sheet = .coach }
-                        .accessibilityHint(vm.mode == .pvp ? Text("Mở chat PvP") : Text("Mở cố vấn"))
+                    if vm.mode != .local {
+                        toolbarButton(vm.mode == .pvp ? "Chat" : "Cố vấn", icon: vm.mode == .pvp ? "bubble.left.and.bubble.right" : "sparkles",
+                                      badge: vm.unreadChatCount) { sheet = .coach }
+                            .accessibilityHint(vm.mode == .pvp ? Text("Mở chat PvP") : Text("Mở cố vấn"))
+                    }
                     toolbarButton("Đầu hàng", icon: "flag.fill", foreground: accent) { confirmation = .resign }
                         .disabled(vm.gameOver)
                 }
                 .padding(.horizontal, 4)
                 .glassEffect(.regular, in: .capsule)
+                .frame(maxWidth: vm.mode == .local && !dynamicTypeSize.isAccessibilitySize ? 200 : .infinity)
+
+                if vm.mode == .local && !dynamicTypeSize.isAccessibilitySize {
+                    Spacer(minLength: 0)
+                }
 
                 matchMenu
             }
@@ -448,46 +440,45 @@ struct ContentView: View {
     }
 
     private var matchMenu: some View {
-        Menu {
-            Section {
-                Button("Cài đặt", systemImage: "gearshape") { sheet = .settings }
-                Button("Menu", systemImage: "house") {
-                    if vm.gameOver {
-                        returnToMainMenu()
-                    } else {
-                        confirmation = .mainMenu
-                    }
+        MatchMenuView(
+            isPvP: vm.mode == .pvp,
+            canStartNewGame: vm.mode != .pvp || vm.canOfferRematch,
+            size: toolbarHeight,
+            openSettings: { sheet = .settings },
+            openMainMenu: {
+                if vm.gameOver {
+                    returnToMainMenu()
+                } else {
+                    confirmation = .mainMenu
                 }
-            }
-            Section {
-                Button("Lưu", systemImage: "tray.and.arrow.down") { sheet = .saves }
-                Button("Ván mới", systemImage: "plus.circle", action: requestNewGame)
-                    .disabled(vm.mode == .pvp && !vm.canOfferRematch)
-                if vm.mode == .pvp {
-                    Button("Phòng PvP", systemImage: "person.2") { sheet = .lobby }
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.title3.weight(.semibold))
-                .frame(width: toolbarHeight, height: toolbarHeight)
-                .contentShape(.circle)
-        }
-        .foregroundStyle(.primary)
-        .accessibilityLabel("Menu")
-        .accessibilityIdentifier("match-menu")
-        .glassEffect(.regular.interactive(), in: .circle)
+            },
+            openSaves: { sheet = .saves },
+            startNewGame: requestNewGame,
+            openLobby: { sheet = .lobby }
+        )
+        .equatable()
     }
 
     private func requestNewGame() {
-        if vm.mode == .pvp {
-            guard vm.canOfferRematch else { return }
-            vm.jumpToReplay(nil)
-            showsRematchChoices = true
-        } else if vm.gameOver {
-            vm.startNewGame()
+        if vm.mode == .pvp && !vm.canOfferRematch { return }
+        if vm.gameOver {
+            if vm.mode == .ai {
+                showsRematchChoices = false
+                vm.startNewGame(mode: .ai)
+            } else {
+                vm.jumpToReplay(nil)
+                showsRematchChoices = true
+            }
         } else {
             confirmation = .newGame
+        }
+    }
+
+    private func playAgain(swapSides: Bool) {
+        if vm.mode == .pvp {
+            vm.offerRematch(swapSides: swapSides)
+        } else {
+            vm.startNewGame(preferredSide: swapSides ? vm.playerSide.opposite : vm.playerSide)
         }
     }
 
@@ -542,43 +533,67 @@ struct ContentView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            let actions = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-            actions {
-                Button("Xem lại") {
-                    vm.jumpToReplay(0)
-                }
-                .buttonStyle(.bordered)
-                .disabled(vm.history.isEmpty)
-
-                if vm.mode != .pvp || (vm.visibleRematchOffer == nil && !showsRematchChoices) {
-                    Button("Ván mới", action: requestNewGame)
-                        .buttonStyle(.glassProminent)
-                        .disabled(vm.mode == .pvp && (!vm.canOfferRematch || vm.isSendingRematch))
-                }
+            let showChoices = showsRematchChoices && (vm.mode != .pvp || vm.canOfferRematch)
+            if !showChoices {
+                HStack(spacing: 8) { gameOverActions }
             }
 
             if vm.mode == .pvp {
                 rematchStatus
+            }
 
-                if showsRematchChoices && vm.canOfferRematch {
-                    VStack(spacing: 8) {
-                        Button("Đánh lại") { vm.offerRematch(swapSides: false) }
-                            .buttonStyle(.glassProminent)
-                        Button("Đánh lại & đổi phe") { vm.offerRematch(swapSides: true) }
-                            .buttonStyle(.bordered)
+            if showChoices {
+                HStack(spacing: 8) {
+                    swapSidesButton
+
+                    Button { playAgain(swapSides: false) } label: {
+                        gameOverButtonLabel("Đánh lại", fillsWidth: true)
                     }
-                    .disabled(vm.isSendingRematch)
-                } else if vm.pvpRoom?.supportsRematch == false {
-                    Text("Máy chủ chưa hỗ trợ đánh lại trong phòng.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    .buttonStyle(.glassProminent)
                 }
+                .disabled(vm.isSendingRematch)
+            } else if vm.mode == .pvp && vm.pvpRoom?.supportsRematch == false {
+                Text("Máy chủ chưa hỗ trợ đánh lại trong phòng.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
+        .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? 320 : 224)
         .multilineTextAlignment(.center)
         .padding(20)
         .xiangqiGlass(RoundedRectangle(cornerRadius: 24))
         .shadow(color: .black.opacity(0.4), radius: 20)
+    }
+
+    private var swapSidesButton: some View {
+        Button { playAgain(swapSides: true) } label: {
+            gameOverButtonLabel("Đổi phe", fillsWidth: true)
+        }
+        .buttonStyle(.glass)
+    }
+
+    @ViewBuilder
+    private var gameOverActions: some View {
+        Button {
+            vm.jumpToReplay(0)
+        } label: {
+            gameOverButtonLabel("Xem lại", fillsWidth: true)
+        }
+        .buttonStyle(.glass)
+        .disabled(vm.history.isEmpty)
+        .accessibilityHint(vm.history.isEmpty ? Text("Ván này chưa có nước đi") : Text(""))
+
+        Button(action: requestNewGame) {
+            gameOverButtonLabel("Ván mới", fillsWidth: true)
+        }
+        .buttonStyle(.glassProminent)
+        .disabled(vm.mode == .pvp && (!vm.canOfferRematch || vm.isSendingRematch))
+    }
+
+    private func gameOverButtonLabel(_ title: LocalizedStringKey, fillsWidth: Bool = false) -> some View {
+        Text(title)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minWidth: fillsWidth ? 0 : 74, maxWidth: fillsWidth ? .infinity : nil, minHeight: 32)
     }
 
     @ViewBuilder
@@ -588,14 +603,19 @@ struct ContentView: View {
                 if vm.sentRematchOffer(offer) {
                     Text(offer.swapSides ? "Đang chờ đối thủ đồng ý đổi phe…" : "Đang chờ đối thủ đồng ý đánh lại…")
                         .font(.subheadline)
-                    Button("Hủy lời mời") { vm.cancelRematch(offer) }
-                        .buttonStyle(.bordered)
+                    Button { vm.cancelRematch(offer) } label: {
+                        gameOverButtonLabel("Hủy lời mời")
+                    }
+                    .buttonStyle(.bordered)
                 } else {
                     Text(offer.swapSides ? "Đối thủ mời đánh lại và đổi phe." : "Đối thủ mời đánh lại, giữ nguyên phe.")
                         .font(.subheadline)
                     ViewThatFits(in: .horizontal) {
-                        HStack { rematchResponseButtons(for: offer) }
-                        VStack { rematchResponseButtons(for: offer) }
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            HStack(spacing: 8) { rematchResponseButtons(for: offer) }
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        VStack(spacing: 8) { rematchResponseButtons(for: offer) }
                     }
                 }
             }
@@ -621,15 +641,96 @@ struct ContentView: View {
 
     @ViewBuilder
     private func rematchResponseButtons(for offer: PvPRematchOffer) -> some View {
-        Button("Đồng ý") { vm.respondToRematch(offer, accept: true) }
-            .buttonStyle(.glassProminent)
-        Button("Từ chối") { vm.respondToRematch(offer, accept: false) }
-            .buttonStyle(.bordered)
+        Button { vm.respondToRematch(offer, accept: true) } label: {
+            gameOverButtonLabel("Đồng ý")
+        }
+        .buttonStyle(.glassProminent)
+
+        Button { vm.respondToRematch(offer, accept: false) } label: {
+            gameOverButtonLabel("Từ chối")
+        }
+        .buttonStyle(.bordered)
+    }
+}
+
+
+private struct MatchClockView: View {
+    let vm: GameViewModel
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                clockLabels
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                clockLabels
+            }
+        }
+        .font(.caption.monospacedDigit().weight(.semibold))
+    }
+
+    @ViewBuilder
+    private var clockLabels: some View {
+        Text("Đỏ: \(formatMs(vm.pvpRedTimeMs))")
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: true, vertical: false)
+        Text("Đen: \(formatMs(vm.pvpBlackTimeMs))")
+            .fixedSize(horizontal: true, vertical: false)
+        if let remaining = vm.pvpMoveTimeLeftMs {
+            Text("Nước: \(max(0, remaining / 1000))s")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: true, vertical: false)
+        }
     }
 
     private func formatMs(_ ms: Int) -> String {
         let totalSec = max(0, ms / 1000)
         return String(format: "%02d:%02d", totalSec / 60, totalSec % 60)
+    }
+}
+
+private struct MatchMenuView: View, Equatable {
+    let isPvP: Bool
+    let canStartNewGame: Bool
+    let size: CGFloat
+    let openSettings: () -> Void
+    let openMainMenu: () -> Void
+    let openSaves: () -> Void
+    let startNewGame: () -> Void
+    let openLobby: () -> Void
+
+    // The actions use the current match state when selected. Room updates only
+    // need to refresh the native menu when its visible options change.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isPvP == rhs.isPvP &&
+        lhs.canStartNewGame == rhs.canStartNewGame &&
+        lhs.size == rhs.size
+    }
+
+    var body: some View {
+        Menu {
+            Section {
+                Button("Cài đặt", systemImage: "gearshape", action: openSettings)
+                Button("Menu", systemImage: "house", action: openMainMenu)
+            }
+            Section {
+                Button("Lưu", systemImage: "tray.and.arrow.down", action: openSaves)
+                Button("Ván mới", systemImage: "plus.circle", action: startNewGame)
+                    .disabled(!canStartNewGame)
+                if isPvP {
+                    Button("Phòng PvP", systemImage: "person.2", action: openLobby)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.title3.weight(.semibold))
+                .frame(width: size, height: size)
+                .contentShape(.circle)
+        }
+        .foregroundStyle(.primary)
+        .accessibilityLabel("Menu")
+        .accessibilityIdentifier("match-menu")
+        .glassEffect(.regular.interactive(), in: .circle)
     }
 }
 

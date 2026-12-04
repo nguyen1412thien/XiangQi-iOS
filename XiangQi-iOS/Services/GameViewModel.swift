@@ -123,10 +123,7 @@ final class GameViewModel {
     private var aiTask: Task<Void, Never>?
 
     var isBoardFlipped: Bool {
-        switch mode {
-        case .ai, .pvp: return playerSide == .black
-        case .local: return false
-        }
+        playerSide == .black
     }
 
     var displayedBoard: [[Piece?]] {
@@ -203,7 +200,7 @@ final class GameViewModel {
     }
 
     // MARK: - Game Lifecycle
-    func startNewGame(mode: GameMode? = nil) {
+    func startNewGame(mode: GameMode? = nil, preferredSide: Side? = nil) {
         aiTask?.cancel()
         stopAutoReplay()
         if let newMode = mode {
@@ -212,6 +209,9 @@ final class GameViewModel {
             }
             self.mode = newMode
         }
+
+        if self.mode != .pvp { gameSession = UUID() }
+        isCoachTyping = false
 
         board = XiangqiEngine.createInitialBoard()
         turn = .red
@@ -228,16 +228,20 @@ final class GameViewModel {
         replayIndex = nil
 
         if self.mode == .ai {
-            switch sidePreference {
-            case .random: playerSide = Bool.random() ? .red : .black
-            case .red: playerSide = .red
-            case .black: playerSide = .black
+            if let preferredSide {
+                playerSide = preferredSide
+            } else {
+                switch sidePreference {
+                case .random: playerSide = Bool.random() ? .red : .black
+                case .red: playerSide = .red
+                case .black: playerSide = .black
+                }
             }
             if turn != playerSide {
                 triggerAIMove()
             }
         } else if self.mode == .local {
-            playerSide = .red
+            playerSide = preferredSide ?? .red
         }
     }
 
@@ -331,6 +335,7 @@ final class GameViewModel {
 
         if mode == .ai && !gameOver && !isRemoteOrAI {
             // Evaluate move quality for coach reaction in background
+            let session = gameSession
             let prevNotes = history.dropLast().map(\.notation)
             let apiKey = geminiApiKey
             let pSide = playerSide
@@ -359,6 +364,7 @@ final class GameViewModel {
                             apiKey: apiKey
                         )
                         await MainActor.run {
+                            guard self.mode == .ai, self.gameSession == session else { return }
                             self.appendChat(sender: .coach, text: reaction)
                         }
                     }
@@ -532,6 +538,8 @@ final class GameViewModel {
             return
         }
 
+        guard mode == .ai else { return }
+        let session = gameSession
         appendChat(sender: .user, text: trimmed)
         isCoachTyping = true
         let boardSnap = board
@@ -551,6 +559,7 @@ final class GameViewModel {
                 gameOver: isOver,
                 apiKey: key
             )
+            guard self.mode == .ai, self.gameSession == session else { return }
             self.isCoachTyping = false
             self.coachHighlightMove = reply.highlightMove
             self.appendChat(sender: .coach, text: reply.text, suggestedMove: reply.highlightMove)
@@ -600,6 +609,9 @@ final class GameViewModel {
         if mode == .pvp {
             leavePvpRoom()
         }
+        gameSession = UUID()
+        isCoachTyping = false
+        coachHighlightMove = nil
         mode = save.mode
         aiLevel = save.aiLevel
         playerSide = save.playerSide

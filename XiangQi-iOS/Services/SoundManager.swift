@@ -9,41 +9,9 @@ final class SoundManager {
     var isEnabled: Bool = true
     var profile: SoundProfile = .wood
 
-    private let engine = AVAudioEngine()
-    private let playerNode = AVAudioPlayerNode()
-    private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
-    private var isSetup = false
-    private var isSettingUp = false
+    private let playback = AudioPlayback()
 
-    private init() {
-        // Lazy-initialize AVAudioEngine on first sound playback to avoid blocking app launch.
-    }
-
-    private func setupAudioIfNeeded() {
-        guard !isSetup, !isSettingUp else { return }
-        isSettingUp = true
-
-        Task.detached(priority: .userInitiated) {
-            do {
-                let session = AVAudioSession.sharedInstance()
-                try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-                try session.setActive(true)
-            } catch {
-                // Audio optional on simulator or muted state
-            }
-            await MainActor.run {
-                do {
-                    self.engine.attach(self.playerNode)
-                    self.engine.connect(self.playerNode, to: self.engine.mainMixerNode, format: self.format)
-                    try self.engine.start()
-                    self.isSetup = true
-                } catch {
-                    // Audio optional on simulator or muted state
-                }
-                self.isSettingUp = false
-            }
-        }
-    }
+    private init() {}
 
     func playSelect() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -92,9 +60,43 @@ final class SoundManager {
     }
 
     private func playTone(freq: Double, duration: Double, gain: Float) {
-        setupAudioIfNeeded()
-        guard isSetup else { return }
+        guard isEnabled else { return }
+        playback.enqueue { $0.playTone(freq: freq, duration: duration, gain: gain) }
+    }
+
+    private func playClack(baseFreq: Double, clickFreq: Double, duration: Double, gain: Float) {
+        playback.enqueue { $0.playClack(baseFreq: baseFreq, clickFreq: clickFreq, duration: duration, gain: gain) }
+    }
+}
+
+// The engine and player are accessed exclusively on this serial queue.
+private final class AudioPlayback: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "com.xiangqi.audio", qos: .userInitiated)
+    private let engine = AVAudioEngine()
+    private let playerNode = AVAudioPlayerNode()
+    private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
+    private var isConnected = false
+
+    func enqueue(_ action: @escaping @Sendable (AudioPlayback) -> Void) {
+        queue.async { action(self) }
+    }
+
+    private func startEngineIfNeeded() -> Bool {
+        if !isConnected {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try? session.setActive(true)
+            engine.attach(playerNode)
+            engine.connect(playerNode, to: engine.mainMixerNode, format: format)
+            isConnected = true
+        }
+
         if !engine.isRunning { try? engine.start() }
+        return engine.isRunning
+    }
+
+    func playTone(freq: Double, duration: Double, gain: Float) {
+        guard startEngineIfNeeded() else { return }
 
         let sampleRate = format.sampleRate
         let frameCount = AVAudioFrameCount(sampleRate * duration)
@@ -112,10 +114,8 @@ final class SoundManager {
         if !playerNode.isPlaying { playerNode.play() }
     }
 
-    private func playClack(baseFreq: Double, clickFreq: Double, duration: Double, gain: Float) {
-        setupAudioIfNeeded()
-        guard isSetup else { return }
-        if !engine.isRunning { try? engine.start() }
+    func playClack(baseFreq: Double, clickFreq: Double, duration: Double, gain: Float) {
+        guard startEngineIfNeeded() else { return }
 
         let sampleRate = format.sampleRate
         let frameCount = AVAudioFrameCount(sampleRate * duration)

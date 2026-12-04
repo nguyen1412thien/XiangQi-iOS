@@ -265,6 +265,8 @@ struct ContentView: View {
                             statusGlassPill
                             aiStats
                             boardArea.frame(height: min(size.width * 1.12, 580))
+                                .padding(.horizontal, -6.5)
+                                .offset(y: 18)
                             replayControls
                         }
                     }
@@ -273,6 +275,8 @@ struct ContentView: View {
                         statusGlassPill
                         aiStats
                         boardArea
+                            .padding(.horizontal, -6.5)
+                            .offset(y: 18)
                         replayControls
                     }
                 }
@@ -355,9 +359,11 @@ struct ContentView: View {
                 .font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
 
-                if vm.isAIThinking {
+                if vm.mode == .ai {
                     ProgressView()
                         .controlSize(.mini)
+                        .opacity(vm.isAIThinking ? 1 : 0)
+                        .accessibilityHidden(!vm.isAIThinking)
                 }
             }
 

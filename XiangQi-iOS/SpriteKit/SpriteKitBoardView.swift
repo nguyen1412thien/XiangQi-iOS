@@ -26,7 +26,7 @@ struct SpriteKitBoardView: UIViewRepresentable {
         skView.allowsTransparency = true
         skView.backgroundColor = .clear
         skView.ignoresSiblingOrder = true
-        skView.preferredFramesPerSecond = 60
+        skView.preferredFramesPerSecond = 120
 
         let scene = XiangqiBoardScene(size: .zero)
         scene.scaleMode = .resizeFill

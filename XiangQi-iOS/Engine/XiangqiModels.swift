@@ -228,6 +228,7 @@ enum PieceStyle: String, Codable, CaseIterable, Identifiable {
     case calligraphy
     case hanKai = "han-kai"
     case hanSimp = "han-simp"
+    case hanSeal = "han-seal"
     case vi
     case both
 
@@ -238,6 +239,7 @@ enum PieceStyle: String, Codable, CaseIterable, Identifiable {
         case .calligraphy: return "Thư pháp (Mặc định)"
         case .hanKai: return "Khải thư (Phồn thể)"
         case .hanSimp: return "Khải thư (Giản thể)"
+        case .hanSeal: return "Thảo thư"
         case .vi: return "Tiếng Việt"
         case .both: return "Hán – Việt"
         }

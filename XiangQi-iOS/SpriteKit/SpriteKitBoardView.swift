@@ -20,29 +20,30 @@ struct SpriteKitBoardView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> SKView {
-        let skView = SKView()
+        let skView = BoardSKView()
         skView.isOpaque = false
         skView.layer.isOpaque = false
         skView.allowsTransparency = true
         skView.backgroundColor = .clear
         skView.ignoresSiblingOrder = true
-        skView.preferredFramesPerSecond = 120
+        skView.preferredFramesPerSecond = 60
 
-        let scene = XiangqiBoardScene(size: CGSize(width: 400, height: 460))
+        let scene = XiangqiBoardScene(size: .zero)
         scene.scaleMode = .resizeFill
         scene.backgroundColor = .clear
-        scene.onSquareTapped = onSquareTapped
+        configure(scene)
         context.coordinator.scene = scene
 
-        skView.presentScene(scene)
+        skView.pendingScene = scene
         return skView
     }
 
     func updateUIView(_ uiView: SKView, context: Context) {
-        uiView.isOpaque = false
-        uiView.layer.isOpaque = false
-        uiView.backgroundColor = .clear
         guard let scene = context.coordinator.scene else { return }
+        configure(scene)
+    }
+
+    private func configure(_ scene: XiangqiBoardScene) {
         scene.onSquareTapped = onSquareTapped
         scene.updateState(
             board: board,
@@ -56,6 +57,18 @@ struct SpriteKitBoardView: UIViewRepresentable {
             inCheckSide: inCheckSide,
             reduceMotion: reduceMotion
         )
+    }
+
+    private final class BoardSKView: SKView {
+        var pendingScene: XiangqiBoardScene?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let pendingScene, bounds.width > 10, bounds.height > 10 else { return }
+            self.pendingScene = nil
+            pendingScene.size = bounds.size
+            presentScene(pendingScene)
+        }
     }
 
     final class Coordinator {

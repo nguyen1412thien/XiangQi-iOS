@@ -7,10 +7,9 @@ final class XiangqiBoardScene: SKScene {
 
     private let ambienceLayer = SKNode()
     private let boardLayer = SKNode()
-    private let markersLayer = SKNode()
     private let hintsLayer = SKNode()
     private let piecesLayer = SKNode()
-    private let fxLayer = SKNode()
+    private let captureHintsLayer = SKNode()
 
     private var cellSize: CGFloat = 36
     private var boardOrigin: CGPoint = .zero
@@ -26,7 +25,44 @@ final class XiangqiBoardScene: SKScene {
     private var coachMove: Move? = nil
     private var inCheckSide: Side? = nil
 
-    private var pieceNodes: [String: SKNode] = [:]
+    private var pieceNodes: [BoardSquare: PieceNode] = [:]
+    private var movingPiece: PieceNode?
+    private var capturedPiece: PieceNode?
+
+    private final class PieceNode: SKNode {
+        let face = SKNode()
+        let shadow: SKSpriteNode
+        var outline: SKShapeNode?
+        var elevation: CGFloat = 0
+        var isSelected = false
+
+        init(shadowTexture: SKTexture) {
+            shadow = SKSpriteNode(texture: shadowTexture)
+            super.init()
+            shadow.zPosition = 0
+            face.zPosition = 1
+            addChild(shadow)
+            addChild(face)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    }
+
+    private lazy var shadowTexture: SKTexture = {
+        let size = CGSize(width: 128, height: 128)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let colors = [UIColor.black.cgColor, UIColor.black.withAlphaComponent(0).cgColor]
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                      colors: colors as CFArray, locations: [0.34, 1])!
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            context.cgContext.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
+                                                 endCenter: center, endRadius: size.width / 2, options: [])
+        }
+        return SKTexture(image: image)
+    }()
+    private var lightGlyphs: [String: SKTexture] = [:]
+    private lazy var redDisc = makeDiscTexture(isRed: true)
+    private lazy var blackDisc = makeDiscTexture(isRed: false)
     private var didSetupLayers = false
 
     override func didMove(to view: SKView) {
@@ -35,30 +71,28 @@ final class XiangqiBoardScene: SKScene {
             didSetupLayers = true
             addChild(ambienceLayer)
             addChild(boardLayer)
-            addChild(markersLayer)
             addChild(hintsLayer)
             addChild(piecesLayer)
-            addChild(fxLayer)
+            addChild(captureHintsLayer)
             ambienceLayer.zPosition = 0
             boardLayer.zPosition = 10
-            markersLayer.zPosition = 20
             hintsLayer.zPosition = 30
             piecesLayer.zPosition = 40
-            fxLayer.zPosition = 50
+            captureHintsLayer.zPosition = 60
         }
         recomputeGeometry()
         rebuildBoard()
-        rebuildPieces(animatedFrom: nil)
+        rebuildPieces()
         rebuildHints()
         rebuildAmbience()
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
-        guard oldSize != size, size.width > 10, size.height > 10 else { return }
+        guard didSetupLayers, oldSize != size, size.width > 10, size.height > 10 else { return }
         recomputeGeometry()
         rebuildBoard()
-        rebuildPieces(animatedFrom: nil)
+        rebuildPieces()
         rebuildHints()
         rebuildAmbience()
     }
@@ -79,8 +113,15 @@ final class XiangqiBoardScene: SKScene {
         let styleChanged = pieceStyle != currentPieceStyle
         let flipChanged = isFlipped != self.isFlipped
         let boardChanged = board != currentBoard
-        let prevBoard = currentBoard
         let motionChanged = reduceMotion != self.reduceMotion
+        let selectionChanged = selected != selectedSquare
+        let piecesChanged = themeChanged || styleChanged || flipChanged || motionChanged
+        let hintsChanged = piecesChanged || boardChanged || selectionChanged
+            || legalMoves != self.legalMoves || lastMove != self.lastMove
+            || coachMove != self.coachMove || inCheckSide != self.inCheckSide
+        guard hintsChanged else { return }
+
+        let prevBoard = currentBoard
         self.reduceMotion = reduceMotion
 
         currentBoard = board
@@ -93,20 +134,27 @@ final class XiangqiBoardScene: SKScene {
         self.coachMove = coachMove
         self.inCheckSide = inCheckSide
 
-        if themeChanged || flipChanged {
+        guard didSetupLayers else { return }
+
+        if themeChanged || styleChanged || flipChanged {
             rebuildBoard()
         }
         if themeChanged || motionChanged {
             rebuildAmbience()
         }
-        if motionChanged { fxLayer.removeAllChildren() }
-        if boardChanged || themeChanged || styleChanged || flipChanged || motionChanged {
-            let animateMove = !reduceMotion && boardChanged && !themeChanged && !styleChanged && !flipChanged
-            let animMove = animateMove ? lastMove : nil
-            rebuildPieces(animatedFrom: animMove, prevBoard: prevBoard)
-        } else {
-            updateSelectionScale()
+        if piecesChanged {
+            rebuildPieces()
+        } else if boardChanged {
+            if let move = lastMove,
+               prevBoard[move.fromR][move.fromC] != nil,
+               XiangqiEngine.applyMove(prevBoard, move: move) == board,
+               let mover = pieceNodes[BoardSquare(r: move.fromR, c: move.fromC)] {
+                animateMove(move, mover: mover)
+            } else {
+                rebuildPieces()
+            }
         }
+        updateSelection()
         rebuildHints()
     }
 
@@ -159,321 +207,435 @@ final class XiangqiBoardScene: SKScene {
         }
     }
 
-    // MARK: - Theme Palette
-    private struct ThemePalette {
-        let boardBg: UIColor
-        let boardBorder: UIColor
-        let lineColor: UIColor
-        let riverText: UIColor
-        let coordText: UIColor
-        let cornerRadius: CGFloat
-        let textureName: String?
-        let textureExt: String?
-        let textureSubdir: String?
-        let isPixelArt: Bool
+    // MARK: - Board Drawing
+    private func boardColor(_ rgb: UInt32, alpha: CGFloat = 1) -> UIColor {
+        UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
+                green: CGFloat((rgb >> 8) & 255) / 255,
+                blue: CGFloat(rgb & 255) / 255, alpha: alpha)
     }
 
-    private var palette: ThemePalette {
+    private var boardInk: UInt32 {
         switch currentTheme {
-        case .classic:
-            return ThemePalette(
-                boardBg: UIColor(red: 0.87, green: 0.72, blue: 0.48, alpha: 1),
-                boardBorder: UIColor(red: 0.36, green: 0.24, blue: 0.10, alpha: 1),
-                lineColor: UIColor(red: 0.36, green: 0.24, blue: 0.10, alpha: 0.90),
-                riverText: UIColor(red: 0.36, green: 0.24, blue: 0.10, alpha: 0.78),
-                coordText: UIColor(red: 0.36, green: 0.24, blue: 0.10, alpha: 0.85),
-                cornerRadius: 12,
-                textureName: nil, textureExt: nil, textureSubdir: nil, isPixelArt: false
-            )
-        case .pixel:
-            return ThemePalette(
-                boardBg: UIColor(red: 0.49, green: 0.54, blue: 0.47, alpha: 1),
-                boardBorder: UIColor(red: 0.11, green: 0.11, blue: 0.09, alpha: 1),
-                lineColor: UIColor(red: 0.14, green: 0.14, blue: 0.11, alpha: 0.88),
-                riverText: UIColor(red: 0.14, green: 0.14, blue: 0.11, alpha: 0.82),
-                coordText: UIColor(red: 0.90, green: 0.86, blue: 0.76, alpha: 0.9),
-                cornerRadius: 3,
-                textureName: "pixel-board", textureExt: "jpg", textureSubdir: "Assets", isPixelArt: true
-            )
-        case .paperMap:
-            return ThemePalette(
-                boardBg: UIColor(red: 0.87, green: 0.82, blue: 0.69, alpha: 1),
-                boardBorder: UIColor(red: 0.35, green: 0.23, blue: 0.13, alpha: 1),
-                lineColor: UIColor(red: 0.23, green: 0.15, blue: 0.09, alpha: 0.88),
-                riverText: UIColor(red: 0.23, green: 0.15, blue: 0.09, alpha: 0.78),
-                coordText: UIColor(red: 0.23, green: 0.15, blue: 0.09, alpha: 0.88),
-                cornerRadius: 3,
-                textureName: "map-board", textureExt: "jpg", textureSubdir: "Assets", isPixelArt: true
-            )
-        case .nulltale:
-            return ThemePalette(
-                boardBg: UIColor(red: 0.13, green: 0.09, blue: 0.14, alpha: 1),
-                boardBorder: UIColor(red: 0.72, green: 0.45, blue: 0.27, alpha: 1),
-                lineColor: UIColor(red: 0.83, green: 0.58, blue: 0.37, alpha: 0.82),
-                riverText: UIColor(red: 0.96, green: 0.85, blue: 0.73, alpha: 0.85),
-                coordText: UIColor(red: 0.96, green: 0.85, blue: 0.73, alpha: 0.88),
-                cornerRadius: 2,
-                textureName: nil, textureExt: nil, textureSubdir: nil, isPixelArt: true
-            )
-        case .forest:
-            return ThemePalette(
-                boardBg: UIColor(red: 0.24, green: 0.33, blue: 0.19, alpha: 1),
-                boardBorder: UIColor(red: 0.22, green: 0.15, blue: 0.09, alpha: 1),
-                lineColor: UIColor(red: 0.95, green: 0.93, blue: 0.80, alpha: 0.78),
-                riverText: UIColor(red: 0.95, green: 0.93, blue: 0.80, alpha: 0.82),
-                coordText: UIColor(red: 0.95, green: 0.93, blue: 0.80, alpha: 0.88),
-                cornerRadius: 4,
-                textureName: nil, textureExt: nil, textureSubdir: nil, isPixelArt: true
-            )
+        case .classic: 0x4e3518
+        case .pixel: 0xb2ab98
+        case .paperMap: 0x3b2616
+        case .nulltale: 0xd4945e
+        case .forest: 0xfff2ba
         }
     }
 
-    // MARK: - Board Drawing
     private func rebuildBoard() {
         boardLayer.removeAllChildren()
-        markersLayer.removeAllChildren()
-
-        let pal = palette
-        let gridW = cellSize * 8
-        let gridH = cellSize * 9
-        let pad = cellSize * 0.74
-        let boardRect = CGRect(
-            x: boardOrigin.x - pad,
-            y: boardOrigin.y - pad,
-            width: gridW + pad * 2,
-            height: gridH + pad * 2
-        )
-
+        let grid = CGRect(origin: boardOrigin, size: CGSize(width: cellSize * 8, height: cellSize * 9))
         if currentTheme == .forest {
-            // Render the glade.png clearing behind the grid just like XiangQi-Mobile
-            if let gladeTex = AssetLoader.texture(named: "glade", ext: "png", subdirectory: "Assets/forest") {
-                gladeTex.filteringMode = .nearest
-                let gladeW = gridW * (960.0 / 288.0)
-                let gladeH = gladeW * (576.0 / 960.0)
-                let gladeSprite = SKSpriteNode(texture: gladeTex)
-                gladeSprite.position = CGPoint(x: boardRect.midX, y: boardRect.midY)
-                gladeSprite.size = CGSize(width: gladeW, height: gladeH)
-                boardLayer.addChild(gladeSprite)
-            }
+            drawForest(in: grid)
         } else {
-            // Drop shadow under board
-            let shadow = SKShapeNode(rect: boardRect.offsetBy(dx: 0, dy: -6), cornerRadius: pal.cornerRadius + 2)
-            shadow.fillColor = UIColor.black.withAlphaComponent(0.42)
-            shadow.strokeColor = .clear
-            boardLayer.addChild(shadow)
+            drawBoardSurface(around: grid)
+            drawGrid(in: grid)
+        }
+        drawBoardLabels(in: grid)
+    }
 
-            // Board base plate
-            let bgNode = SKShapeNode(rect: boardRect, cornerRadius: pal.cornerRadius)
-            bgNode.fillColor = pal.boardBg
-            bgNode.strokeColor = pal.boardBorder
-            bgNode.lineWidth = currentTheme == .nulltale ? 5.0 : 3.5
-            boardLayer.addChild(bgNode)
+    private func drawForest(in grid: CGRect) {
+        let name = size.width <= size.height ? "glade-portrait" : "glade"
+        guard let texture = AssetLoader.texture(named: name, ext: "png", subdirectory: "Assets/forest") else {
+            drawGrid(in: grid)
+            return
+        }
+        texture.filteringMode = .nearest
+        let ground = SKSpriteNode(texture: texture)
+        // The tilemap already contains the grid. Its intersections are 32 source pixels apart.
+        let tilemapScale = cellSize / 32
+        ground.size = CGSize(width: texture.size().width * tilemapScale,
+                             height: texture.size().height * tilemapScale)
+        ground.position = CGPoint(x: grid.midX, y: grid.midY)
+        boardLayer.addChild(ground)
+    }
 
-            // Textured board overlay
-            if let tName = pal.textureName, let tExt = pal.textureExt,
-               let tex = AssetLoader.texture(named: tName, ext: tExt, subdirectory: pal.textureSubdir) {
-                if pal.isPixelArt { tex.filteringMode = .nearest }
-                let crop = SKCropNode()
-                let mask = SKShapeNode(rect: boardRect.insetBy(dx: 2, dy: 2), cornerRadius: max(1, pal.cornerRadius - 2))
-                mask.fillColor = .white
-                crop.maskNode = mask
+    private func drawBoardSurface(around grid: CGRect) {
+        let panel = grid.insetBy(dx: -cellSize * 0.68, dy: -cellSize * 0.76)
+        let fill: UInt32
+        let rim: UInt32
+        let radius: CGFloat
+        switch currentTheme {
+        case .classic: (fill, rim, radius) = (0xe7c083, 0x8a5e2c, cellSize * 0.19)
+        case .pixel: (fill, rim, radius) = (0x6b675c, 0x4a463d, cellSize * 0.048)
+        case .paperMap: (fill, rim, radius) = (0xdfd0b0, 0x593b22, cellSize * 0.072)
+        case .nulltale: (fill, rim, radius) = (0x221824, 0x99524f, cellSize * 0.048)
+        case .forest: return
+        }
 
-                let sprite = SKSpriteNode(texture: tex)
-                sprite.position = CGPoint(x: boardRect.midX, y: boardRect.midY)
-                sprite.size = boardRect.size
-                sprite.alpha = 0.85
-                crop.addChild(sprite)
-                boardLayer.addChild(crop)
+        let rimWidth = cellSize * (currentTheme == .classic ? 0.05 : 0.072)
+        let shadowOffset = cellSize * 0.11
+        let shadow = SKShapeNode(rect: panel.offsetBy(dx: currentTheme == .classic ? 0 : shadowOffset,
+                                                     dy: -shadowOffset), cornerRadius: radius)
+        shadow.fillColor = currentTheme == .classic ? boardColor(0x3a2a1b, alpha: 0.33)
+            : boardColor(currentTheme == .paperMap ? 0x1f150d : 0x141012)
+        shadow.strokeColor = .clear
+        boardLayer.addChild(shadow)
+
+        let surface = SKShapeNode(rect: panel, cornerRadius: radius)
+        surface.fillColor = boardColor(fill)
+        surface.strokeColor = .clear
+        surface.zPosition = 1
+        boardLayer.addChild(surface)
+
+        if currentTheme == .pixel || currentTheme == .paperMap {
+            drawSurfaceTexture(in: panel.insetBy(dx: rimWidth / 2, dy: rimWidth / 2), radius: radius)
+        } else if currentTheme == .nulltale {
+            drawDungeonTiles(in: grid)
+            if let texture = AssetLoader.texture(named: "border_copper", ext: "png", subdirectory: "Assets/nulltale") {
+                texture.filteringMode = .nearest
+                let border = SKSpriteNode(texture: texture, size: panel.size)
+                border.centerRect = CGRect(x: 10.0 / 32, y: 10.0 / 32, width: 12.0 / 32, height: 12.0 / 32)
+                border.position = CGPoint(x: panel.midX, y: panel.midY)
+                border.zPosition = 5
+                boardLayer.addChild(border)
+                return
             }
         }
 
-        // Outer frame line
-        let outerFrame = SKShapeNode(rect: CGRect(x: boardOrigin.x - 4, y: boardOrigin.y - 4, width: gridW + 8, height: gridH + 8))
-        outerFrame.strokeColor = pal.lineColor
-        outerFrame.lineWidth = 2.2
-        boardLayer.addChild(outerFrame)
+        let outline = SKShapeNode(rect: panel, cornerRadius: radius)
+        outline.strokeColor = boardColor(rim)
+        outline.lineWidth = rimWidth
+        outline.zPosition = 5
+        boardLayer.addChild(outline)
+    }
 
-        // Grid lines
-        let gridPath = CGMutablePath()
-        for r in 0..<10 {
-            let y = boardOrigin.y + CGFloat(r) * cellSize
-            gridPath.move(to: CGPoint(x: boardOrigin.x, y: y))
-            gridPath.addLine(to: CGPoint(x: boardOrigin.x + gridW, y: y))
+    private func drawSurfaceTexture(in panel: CGRect, radius: CGFloat) {
+        let stone = currentTheme == .pixel
+        let name = stone ? "pixel-board" : "map-board"
+        guard let texture = AssetLoader.texture(named: name, ext: "jpg", subdirectory: "Assets") else { return }
+        texture.filteringMode = .nearest
+        let crop = SKCropNode()
+        let mask = SKShapeNode(rect: panel, cornerRadius: radius)
+        mask.fillColor = .white
+        mask.strokeColor = .clear
+        crop.maskNode = mask
+        crop.zPosition = 2
+
+        let material = SKSpriteNode(texture: texture)
+        let textureSize = texture.size()
+        let scale = max(panel.width / textureSize.width, panel.height / textureSize.height)
+        material.size = CGSize(width: textureSize.width * scale, height: textureSize.height * scale)
+        material.position = CGPoint(x: panel.midX, y: panel.midY)
+        crop.addChild(material)
+
+        let tint = SKShapeNode(rect: panel)
+        tint.fillColor = stone ? boardColor(0x161814, alpha: 0.29) : boardColor(0xe9d9b7, alpha: 0.17)
+        tint.strokeColor = .clear
+        tint.zPosition = 1
+        crop.addChild(tint)
+        boardLayer.addChild(crop)
+
+        let inset = cellSize * 0.036
+        let lip = SKShapeNode(rect: panel.insetBy(dx: inset, dy: inset), cornerRadius: radius)
+        lip.strokeColor = stone ? UIColor.white.withAlphaComponent(0.14) : boardColor(0x5c3e24, alpha: 0.35)
+        lip.lineWidth = inset
+        lip.zPosition = 3
+        boardLayer.addChild(lip)
+    }
+
+    private func drawDungeonTiles(in grid: CGRect) {
+        let light = CGMutablePath()
+        let dark = CGMutablePath()
+        let inset = cellSize / 30
+        for row in 0..<9 where row != 4 {
+            for column in 0..<8 {
+                let tile = CGRect(x: grid.minX + CGFloat(column) * cellSize,
+                                  y: grid.minY + CGFloat(row) * cellSize,
+                                  width: cellSize, height: cellSize).insetBy(dx: inset, dy: inset)
+                let path = (row + column).isMultiple(of: 2) ? light : dark
+                path.addRect(tile)
+            }
         }
-        for c in 0..<9 {
-            let x = boardOrigin.x + CGFloat(c) * cellSize
-            if c == 0 || c == 8 {
-                gridPath.move(to: CGPoint(x: x, y: boardOrigin.y))
-                gridPath.addLine(to: CGPoint(x: x, y: boardOrigin.y + gridH))
+        let river = CGPath(rect: CGRect(x: grid.minX - cellSize * 0.10, y: grid.midY - cellSize / 2,
+                                       width: grid.width + cellSize * 0.20, height: cellSize), transform: nil)
+        for (path, color) in [(light as CGPath, boardColor(0x3a222d, alpha: 0.45)),
+                              (dark as CGPath, boardColor(0x252d38, alpha: 0.45)),
+                              (river, boardColor(0x18121a, alpha: 0.72))] {
+            let node = SKShapeNode(path: path)
+            node.fillColor = color
+            node.strokeColor = .clear
+            node.zPosition = 2
+            boardLayer.addChild(node)
+        }
+    }
+
+    private func drawGrid(in grid: CGRect) {
+        let lines = CGMutablePath()
+        func line(_ path: CGMutablePath, from x: CGFloat, _ y: CGFloat, to endX: CGFloat, _ endY: CGFloat) {
+            path.move(to: CGPoint(x: grid.minX + x * cellSize, y: grid.minY + y * cellSize))
+            path.addLine(to: CGPoint(x: grid.minX + endX * cellSize, y: grid.minY + endY * cellSize))
+        }
+        for row in 0...9 {
+            let y = CGFloat(row)
+            line(lines, from: 0, y, to: 8, y)
+        }
+        for column in 0...8 {
+            let x = CGFloat(column)
+            if column == 0 || column == 8 {
+                line(lines, from: x, 0, to: x, 9)
             } else {
-                gridPath.move(to: CGPoint(x: x, y: boardOrigin.y))
-                gridPath.addLine(to: CGPoint(x: x, y: boardOrigin.y + 4 * cellSize))
-                gridPath.move(to: CGPoint(x: x, y: boardOrigin.y + 5 * cellSize))
-                gridPath.addLine(to: CGPoint(x: x, y: boardOrigin.y + gridH))
+                line(lines, from: x, 0, to: x, 4)
+                line(lines, from: x, 5, to: x, 9)
             }
         }
-        // Palace diagonals
-        let x3 = boardOrigin.x + 3 * cellSize
-        let x5 = boardOrigin.x + 5 * cellSize
-        gridPath.move(to: CGPoint(x: x3, y: boardOrigin.y))
-        gridPath.addLine(to: CGPoint(x: x5, y: boardOrigin.y + 2 * cellSize))
-        gridPath.move(to: CGPoint(x: x5, y: boardOrigin.y))
-        gridPath.addLine(to: CGPoint(x: x3, y: boardOrigin.y + 2 * cellSize))
+        for y: CGFloat in [0, 7] {
+            line(lines, from: 3, y, to: 5, y + 2)
+            line(lines, from: 5, y, to: 3, y + 2)
+        }
 
-        gridPath.move(to: CGPoint(x: x3, y: boardOrigin.y + 7 * cellSize))
-        gridPath.addLine(to: CGPoint(x: x5, y: boardOrigin.y + 9 * cellSize))
-        gridPath.move(to: CGPoint(x: x5, y: boardOrigin.y + 7 * cellSize))
-        gridPath.addLine(to: CGPoint(x: x3, y: boardOrigin.y + 9 * cellSize))
-
-        let gridShape = SKShapeNode(path: gridPath)
-        gridShape.strokeColor = pal.lineColor
-        gridShape.lineWidth = 1.4
-        boardLayer.addChild(gridShape)
-
-        // Cannon & Pawn corner markers
-        let markerCoords: [(Int, Int)] = [
-            (2, 1), (2, 7), (7, 1), (7, 7),
-            (3, 0), (3, 2), (3, 4), (3, 6), (3, 8),
-            (6, 0), (6, 2), (6, 4), (6, 6), (6, 8)
-        ]
-        let mPath = CGMutablePath()
-        let gap = cellSize * 0.11
-        let arm = cellSize * 0.16
-        for (r, c) in markerCoords {
-            let pt = pointFor(r: r, c: c)
-            if c > 0 {
+        let markers = CGMutablePath()
+        let markedSquares = [(2, 1), (2, 7), (7, 1), (7, 7)] +
+            [3, 6].flatMap { row in [0, 2, 4, 6, 8].map { (row, $0) } }
+        let gap = cellSize * 5 / 60
+        let arm = cellSize * 9 / 60
+        for (row, column) in markedSquares {
+            let point = pointFor(r: row, c: column)
+            let isLeftEdge = column == (isFlipped ? 8 : 0)
+            let isRightEdge = column == (isFlipped ? 0 : 8)
+            for dx: CGFloat in [-1, 1] where (dx < 0 && !isLeftEdge) || (dx > 0 && !isRightEdge) {
                 for dy: CGFloat in [-1, 1] {
-                    mPath.move(to: CGPoint(x: pt.x - gap - arm, y: pt.y + dy * gap))
-                    mPath.addLine(to: CGPoint(x: pt.x - gap, y: pt.y + dy * gap))
-                    mPath.addLine(to: CGPoint(x: pt.x - gap, y: pt.y + dy * (gap + arm)))
-                }
-            }
-            if c < 8 {
-                for dy: CGFloat in [-1, 1] {
-                    mPath.move(to: CGPoint(x: pt.x + gap + arm, y: pt.y + dy * gap))
-                    mPath.addLine(to: CGPoint(x: pt.x + gap, y: pt.y + dy * gap))
-                    mPath.addLine(to: CGPoint(x: pt.x + gap, y: pt.y + dy * (gap + arm)))
+                    let corner = CGPoint(x: point.x + dx * gap, y: point.y + dy * gap)
+                    markers.move(to: CGPoint(x: corner.x + dx * arm, y: corner.y))
+                    markers.addLine(to: corner)
+                    markers.addLine(to: CGPoint(x: corner.x, y: corner.y + dy * arm))
                 }
             }
         }
-        let mShape = SKShapeNode(path: mPath)
-        mShape.strokeColor = pal.lineColor
-        mShape.lineWidth = 1.2
-        boardLayer.addChild(mShape)
 
-        // River text (楚河 漢界)
-        let riverY = boardOrigin.y + 4.5 * cellSize
-        let leftRiver = SKLabelNode(text: isFlipped ? "漢  界" : "楚  河")
-        leftRiver.fontName = "PingFangTC-Semibold"
-        leftRiver.fontSize = cellSize * 0.48
-        leftRiver.fontColor = pal.riverText
-        leftRiver.verticalAlignmentMode = .center
-        leftRiver.position = CGPoint(x: boardOrigin.x + 2 * cellSize, y: riverY)
-        boardLayer.addChild(leftRiver)
+        let frame = CGPath(rect: grid.insetBy(dx: -cellSize * 0.10, dy: -cellSize * 0.10), transform: nil)
+        for (path, width) in [(lines as CGPath, 1.6), (markers as CGPath, 1.3), (frame, 2.5)] {
+            if currentTheme == .pixel {
+                let cut = SKShapeNode(path: path)
+                cut.strokeColor = boardColor(0x1f1d18, alpha: 0.82)
+                cut.lineWidth = cellSize * width / 60
+                cut.position = CGPoint(x: cellSize * 1.4 / 60, y: -cellSize * 1.4 / 60)
+                cut.zPosition = 6
+                boardLayer.addChild(cut)
+            }
+            let stroke = SKShapeNode(path: path)
+            stroke.strokeColor = boardColor(boardInk, alpha: currentTheme == .pixel ? 0.88 : 1)
+            stroke.lineWidth = cellSize * width / 60
+            stroke.zPosition = 7
+            boardLayer.addChild(stroke)
+        }
+    }
 
-        let rightRiver = SKLabelNode(text: isFlipped ? "楚  河" : "漢  界")
-        rightRiver.fontName = "PingFangTC-Semibold"
-        rightRiver.fontSize = cellSize * 0.48
-        rightRiver.fontColor = pal.riverText
-        rightRiver.verticalAlignmentMode = .center
-        rightRiver.position = CGPoint(x: boardOrigin.x + 6 * cellSize, y: riverY)
-        boardLayer.addChild(rightRiver)
+    private func drawBoardLabels(in grid: CGRect) {
+        let coordinateInk: UInt32
+        let coordinateShadow: UInt32?
+        switch currentTheme {
+        case .classic: (coordinateInk, coordinateShadow) = (0x5c3d19, nil)
+        case .pixel: (coordinateInk, coordinateShadow) = (0xf5ebd6, 0x1c1f1a)
+        case .paperMap: (coordinateInk, coordinateShadow) = (0x3b2616, 0xfff5e0)
+        case .nulltale: (coordinateInk, coordinateShadow) = (0xf4d8ba, 0x120d14)
+        case .forest: (coordinateInk, coordinateShadow) = (0xfff2ba, 0x314329)
+        }
 
-        // Coordinate numbers (top and bottom)
-        for dispC in 0..<9 {
-            let x = boardOrigin.x + CGFloat(dispC) * cellSize
-            let topNum = isFlipped ? (9 - dispC) : (dispC + 1)
-            let botNum = isFlipped ? (dispC + 1) : (9 - dispC)
+        func label(_ text: String, at point: CGPoint, font: UIFont, color: UInt32, outline: UInt32? = nil) {
+            let node = SKLabelNode(text: text)
+            node.fontName = font.fontName
+            node.fontSize = font.pointSize
+            node.fontColor = boardColor(color)
+            node.verticalAlignmentMode = .center
+            node.position = point
+            node.zPosition = 9
+            boardLayer.addChild(node)
+            if let outline {
+                let shadow = SKLabelNode(text: text)
+                shadow.fontName = font.fontName
+                shadow.fontSize = font.pointSize
+                shadow.fontColor = boardColor(outline)
+                shadow.verticalAlignmentMode = .center
+                shadow.position = CGPoint(x: point.x + 0.55, y: point.y - 0.65)
+                shadow.zPosition = 8
+                boardLayer.addChild(shadow)
+            }
+        }
 
-            let tLbl = SKLabelNode(text: "\(topNum)")
-            tLbl.fontName = "HelveticaNeue-Bold"
-            tLbl.fontSize = cellSize * 0.25
-            tLbl.fontColor = pal.coordText
-            tLbl.verticalAlignmentMode = .center
-            tLbl.position = CGPoint(x: x, y: boardOrigin.y + gridH + cellSize * 0.58)
-            boardLayer.addChild(tLbl)
+        let river: [String] = currentPieceStyle == .vi ? ["SỞ HÀ", "HÁN GIỚI"] :
+            ["楚 河", currentPieceStyle == .hanSimp ? "汉 界" : "漢 界"]
+        let riverSize = cellSize * (currentTheme == .forest ? 16.0 / 60 : currentPieceStyle == .vi ? 0.30 : 0.40)
+        let riverFont = currentPieceStyle == .vi ? UIFont.boldSystemFont(ofSize: riverSize) :
+            UIFont(name: "KaitiTC-Bold", size: riverSize) ?? UIFont.boldSystemFont(ofSize: riverSize)
+        for (index, text) in river.enumerated() {
+            label(text, at: CGPoint(x: grid.minX + cellSize * CGFloat(2 + index * 4), y: grid.midY),
+                  font: riverFont, color: boardInk, outline: currentTheme == .forest ? 0x2c2216 : nil)
+        }
 
-            let bLbl = SKLabelNode(text: "\(botNum)")
-            bLbl.fontName = "HelveticaNeue-Bold"
-            bLbl.fontSize = cellSize * 0.25
-            bLbl.fontColor = pal.coordText
-            bLbl.verticalAlignmentMode = .center
-            bLbl.position = CGPoint(x: x, y: boardOrigin.y - cellSize * 0.58)
-            boardLayer.addChild(bLbl)
+        let numberFont = UIFont.boldSystemFont(ofSize: cellSize * 0.24)
+        for column in 0...8 {
+            let x = grid.minX + CGFloat(column) * cellSize
+            let top = isFlipped ? 9 - column : column + 1
+            label(String(top), at: CGPoint(x: x, y: grid.maxY + cellSize * 0.53),
+                  font: numberFont, color: coordinateInk, outline: coordinateShadow)
+            label(String(10 - top), at: CGPoint(x: x, y: grid.minY - cellSize * 0.53),
+                  font: numberFont, color: coordinateInk, outline: coordinateShadow)
         }
     }
 
     // MARK: - Pieces
-    private func rebuildPieces(animatedFrom move: Move?, prevBoard: [[Piece?]]? = nil) {
+    private var liftedElevation: CGFloat { reduceMotion ? 0.22 : 1 }
+
+    private func rebuildPieces() {
+        movingPiece = nil
+        capturedPiece = nil
         piecesLayer.removeAllChildren()
         pieceNodes.removeAll()
-
-        let radius = cellSize * 0.44
 
         for r in 0..<10 {
             for c in 0..<9 {
                 guard let piece = currentBoard[r][c] else { continue }
-                let node = makePieceNode(piece: piece, radius: radius)
-                let targetPos = pointFor(r: r, c: c)
-
-                if let m = move, m.toR == r && m.toC == c {
-                    let fromPos = pointFor(r: m.fromR, c: m.fromC)
-                    node.position = fromPos
-                    node.zPosition = 5
-                    let slide = SKAction.move(to: targetPos, duration: 0.18)
-                    slide.timingMode = .easeOut
-                    let liftUp = SKAction.scale(to: 1.12, duration: 0.09)
-                    let liftDown = SKAction.scale(to: 1.0, duration: 0.09)
-                    node.run(SKAction.group([slide, SKAction.sequence([liftUp, liftDown])])) {
-                        node.zPosition = 1
-                    }
-                    if let prev = prevBoard, prev[m.toR][m.toC] != nil {
-                        spawnCaptureFX(at: targetPos, side: piece.side)
-                    }
-                } else {
-                    node.position = targetPos
-                    if selectedSquare?.r == r && selectedSquare?.c == c {
-                        node.setScale(1.12)
-                        node.zPosition = 3
-                    }
-                }
-
+                let square = BoardSquare(r: r, c: c)
+                let node = makePieceNode(piece: piece, radius: cellSize * 0.44)
+                node.position = pointFor(r: r, c: c)
+                node.isSelected = selectedSquare == square
+                node.zPosition = node.isSelected ? 4 : 1
+                setElevation(node.isSelected ? liftedElevation : 0, on: node)
                 piecesLayer.addChild(node)
-                pieceNodes["\(r),\(c)"] = node
+                pieceNodes[square] = node
             }
         }
     }
 
-    private func updateSelectionScale() {
-        for (key, node) in pieceNodes {
-            let parts = key.split(separator: ",").compactMap { Int($0) }
-            guard parts.count == 2 else { continue }
-            let isSel = (selectedSquare?.r == parts[0] && selectedSquare?.c == parts[1])
-            let scale: CGFloat = isSel ? 1.12 : 1
-            if reduceMotion {
-                node.setScale(scale)
+    private func setElevation(_ elevation: CGFloat, on node: PieceNode) {
+        node.elevation = elevation
+        node.face.position.y = cellSize * 0.15 * elevation
+        node.face.setScale(1 + 0.085 * elevation)
+        node.shadow.position = CGPoint(x: cellSize * (0.025 + 0.10 * elevation),
+                                       y: -cellSize * (0.065 + 0.11 * elevation))
+        node.shadow.size = CGSize(width: cellSize * (0.99 + 0.20 * elevation),
+                                  height: cellSize * (0.93 + 0.06 * elevation))
+        node.shadow.alpha = 0.37 + 0.13 * elevation
+    }
+
+    private func elevationAction(for node: PieceNode, from start: CGFloat, to target: CGFloat, duration: TimeInterval) -> SKAction {
+        let action = SKAction.customAction(withDuration: duration) { [weak self] sprite, elapsed in
+            guard let self, let piece = sprite as? PieceNode else { return }
+            let t = min(1, elapsed / CGFloat(duration))
+            self.setElevation(start + (target - start) * t * t * (3 - 2 * t), on: piece)
+        }
+        return .sequence([action, .run { [weak self, weak node] in
+            if let node { self?.setElevation(target, on: node) }
+        }])
+    }
+
+    private func landing(for node: PieceNode, from elevation: CGFloat, isCapture: Bool = false) -> SKAction {
+        if reduceMotion {
+            return elevationAction(for: node, from: elevation, to: 0, duration: 0.055)
+        }
+
+        // Press the whole face into the board at contact, then let it recover.
+        // The square anchor stays fixed and the shadow stays on the board.
+        let duration = isCapture ? 0.18 : 0.15
+        let raisedScale = 1 + 0.085 * elevation
+        let poses: [(time: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat)] = [
+            (0, 0.15 * elevation, raisedScale, raisedScale),
+            (0.48, isCapture ? -0.038 : -0.023, isCapture ? 1.075 : 1.04, isCapture ? 0.925 : 0.96),
+            (0.74, isCapture ? 0.024 : 0.016, 0.99, 1.015),
+            (1, 0, 1, 1)
+        ]
+        let impact = SKAction.customAction(withDuration: duration) { [weak self] sprite, elapsed in
+            guard let self, let piece = sprite as? PieceNode else { return }
+            let progress = min(1, elapsed / duration)
+            let next = poses.dropFirst().firstIndex { progress <= $0.time } ?? poses.count - 1
+            let start = poses[next - 1]
+            let end = poses[next]
+            let t = (progress - start.time) / (end.time - start.time)
+            let eased = t * t * (3 - 2 * t)
+            self.setElevation(next == 1 ? elevation * (1 - eased) : 0, on: piece)
+            piece.face.position.y = self.cellSize * (start.y + (end.y - start.y) * eased)
+            piece.face.xScale = start.width + (end.width - start.width) * eased
+            piece.face.yScale = start.height + (end.height - start.height) * eased
+        }
+        return .sequence([impact, .run { [weak self, weak node] in
+            if let node { self?.setElevation(0, on: node) }
+        }])
+    }
+
+    private func updateSelection() {
+        for (square, node) in pieceNodes {
+            let selected = square == selectedSquare
+            guard node !== movingPiece, selected != node.isSelected else { continue }
+            node.isSelected = selected
+            node.removeAction(forKey: "pose")
+            if selected {
+                node.zPosition = 4
+                node.run(elevationAction(for: node, from: node.elevation, to: liftedElevation,
+                                         duration: reduceMotion ? 0.07 : 0.14), withKey: "pose")
             } else {
-                node.run(SKAction.scale(to: scale, duration: 0.1))
+                node.run(.sequence([landing(for: node, from: node.elevation), .run { [weak node] in
+                    node?.zPosition = 1
+                }]), withKey: "pose")
             }
-            node.zPosition = isSel ? 3 : 1
         }
     }
 
-    private func makePieceNode(piece: Piece, radius: CGFloat) -> SKNode {
-        let container = SKNode()
+    private func animateMove(_ move: Move, mover: PieceNode) {
+        let source = BoardSquare(r: move.fromR, c: move.fromC)
+        let destination = BoardSquare(r: move.toR, c: move.toC)
+
+        // A newer board update can arrive while the previous piece is still in flight.
+        if let previous = movingPiece,
+           let square = pieceNodes.first(where: { $0.value === previous })?.key {
+            previous.removeAction(forKey: "flight")
+            previous.position = pointFor(r: square.r, c: square.c)
+            previous.zPosition = 1
+            setElevation(0, on: previous)
+        }
+        capturedPiece?.removeFromParent()
+        capturedPiece = pieceNodes.removeValue(forKey: destination)
+        capturedPiece?.removeAllActions()
+        if let capturedPiece {
+            capturedPiece.zPosition = 1
+            setElevation(0, on: capturedPiece)
+        }
+
+        pieceNodes.removeValue(forKey: source)
+        pieceNodes[destination] = mover
+        movingPiece = mover
+        mover.removeAllActions()
+        mover.isSelected = false
+        mover.zPosition = 6
+
+        let target = pointFor(r: destination.r, c: destination.c)
+        let distance = Double(hypot(target.x - mover.position.x, target.y - mover.position.y) / cellSize)
+        let travel = reduceMotion ? 0.095 : min(0.30, 0.14 + 0.025 * distance)
+        let slide = SKAction.move(to: target, duration: travel)
+        slide.timingMode = .easeInEaseOut
+
+        let lift = elevationAction(for: mover, from: mover.elevation, to: liftedElevation,
+                                   duration: min(reduceMotion ? 0.07 : 0.11, travel))
+        let motion = SKAction.group([slide, lift])
+
+        mover.run(.sequence([
+            motion,
+            .run { [weak self, weak mover] in
+                guard let self, let mover else { return }
+                mover.position = target
+                self.capturedPiece?.removeFromParent()
+                self.capturedPiece = nil
+            },
+            landing(for: mover, from: liftedElevation, isCapture: capturedPiece != nil),
+            .run { [weak self, weak mover] in
+                guard let self, let mover else { return }
+                mover.zPosition = 1
+                self.movingPiece = nil
+                self.updateSelection()
+                self.updatePieceOutlines()
+            }
+        ]), withKey: "flight")
+    }
+
+    private func makePieceNode(piece: Piece, radius: CGFloat) -> PieceNode {
+        let node = PieceNode(shadowTexture: shadowTexture)
+        let container = node.face
         let isRed = piece.side == .red
 
         switch currentTheme {
         case .forest:
-            // 2.5D Stump (Red) & Moss Stone (Black) with separate shadow
-            let shadowName = isRed ? "stump-shadow" : "moss-stone-shadow"
-            if let sTex = AssetLoader.texture(named: shadowName, ext: "png", subdirectory: "Assets/forest") {
-                sTex.filteringMode = .nearest
-                let sSprite = SKSpriteNode(texture: sTex)
-                sSprite.size = CGSize(width: radius * 2.25, height: radius * 2.25)
-                sSprite.position = CGPoint(x: 0, y: -radius * 0.06)
-                container.addChild(sSprite)
-            }
             let tokenName = isRed ? "stump" : "moss-stone"
             if let tTex = AssetLoader.texture(named: tokenName, ext: "png", subdirectory: "Assets/forest") {
                 tTex.filteringMode = .nearest
@@ -491,11 +653,6 @@ final class XiangqiBoardScene: SKScene {
 
         case .nulltale:
             // Square RPG tiles (frame_plum / frame_steel)
-            let shadow = SKShapeNode(rectOf: CGSize(width: radius * 1.95, height: radius * 1.95), cornerRadius: 4)
-            shadow.fillColor = UIColor.black.withAlphaComponent(0.5)
-            shadow.strokeColor = .clear
-            shadow.position = CGPoint(x: 0, y: -3.5)
-            container.addChild(shadow)
 
             let texName = isRed ? "frame_plum" : "frame_steel"
             if let tex = AssetLoader.texture(named: texName, ext: "png", subdirectory: "Assets/nulltale") {
@@ -514,11 +671,6 @@ final class XiangqiBoardScene: SKScene {
 
         case .pixel, .paperMap:
             // Textured circular pixel / parchment stones
-            let shadow = SKShapeNode(circleOfRadius: radius)
-            shadow.fillColor = UIColor.black.withAlphaComponent(0.45)
-            shadow.strokeColor = .clear
-            shadow.position = CGPoint(x: 0, y: -3.5)
-            container.addChild(shadow)
 
             let texName: String
             let rimColor: UIColor
@@ -555,47 +707,93 @@ final class XiangqiBoardScene: SKScene {
             addGlyph(to: container, piece: piece, radius: radius * 0.92, textColor: txtColor, yOffset: 0)
 
         case .classic:
-            // Classic ivory/wood 3D disc matching XiangQi-Mobile
-            let shadow = SKShapeNode(circleOfRadius: radius)
-            shadow.fillColor = UIColor.black.withAlphaComponent(0.38)
-            shadow.strokeColor = .clear
-            shadow.position = CGPoint(x: 0, y: -3.2)
-            container.addChild(shadow)
-
-            let disc = SKShapeNode(circleOfRadius: radius)
-            disc.fillColor = UIColor(red: 0.96, green: 0.90, blue: 0.78, alpha: 1)
-            disc.strokeColor = UIColor(red: 0.55, green: 0.38, blue: 0.22, alpha: 1)
-            disc.lineWidth = 2.2
+            let disc = SKSpriteNode(texture: isRed ? redDisc : blackDisc)
+            disc.size = CGSize(width: radius * 2.14, height: radius * 2.14)
             container.addChild(disc)
 
-            let innerHighlight = SKShapeNode(circleOfRadius: radius * 0.85)
-            innerHighlight.fillColor = .clear
-            innerHighlight.strokeColor = UIColor.white.withAlphaComponent(0.65)
-            innerHighlight.lineWidth = 1.4
-            container.addChild(innerHighlight)
-
             let txtColor = isRed
-                ? UIColor(red: 0.72, green: 0.12, blue: 0.12, alpha: 1)
+                ? UIColor(red: 0.60, green: 0.10, blue: 0.11, alpha: 1)
                 : UIColor(red: 0.12, green: 0.16, blue: 0.22, alpha: 1)
-            addGlyph(to: container, piece: piece, radius: radius, textColor: txtColor, yOffset: 0)
+            addGlyph(to: container, piece: piece, radius: radius * 0.88, textColor: txtColor, yOffset: 0)
         }
 
-        return container
+        for (index, layer) in container.children.enumerated() {
+            layer.zPosition = CGFloat(index) * 0.1
+        }
+        return node
     }
 
-    private func addGlyph(to container: SKNode, piece: Piece, radius: CGFloat, textColor: UIColor, yOffset: CGFloat) {
-        if currentPieceStyle == .calligraphy,
-           let tex = AssetLoader.texture(named: piece.code, ext: "png", subdirectory: "Assets/calligraphy") {
-            let sprite = SKSpriteNode(texture: tex)
-            sprite.size = CGSize(width: radius * 1.75, height: radius * 1.75)
-            sprite.position = CGPoint(x: 0, y: yOffset)
-            // On dark backgrounds (e.g. Forest black moss-stone or Nulltale red plum), tint calligraphy for contrast
-            if (currentTheme == .forest && piece.side == .black) || (currentTheme == .nulltale && piece.side == .red) {
-                sprite.color = textColor
-                sprite.colorBlendFactor = 0.85
+    private func makeDiscTexture(isRed: Bool) -> SKTexture {
+        let size = CGSize(width: 128, height: 128)
+        let image = UIGraphicsImageRenderer(size: size).image { renderer in
+            let context = renderer.cgContext
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            func fill(_ rect: CGRect, from light: UIColor, to dark: UIColor) {
+                context.saveGState()
+                context.addEllipse(in: rect)
+                context.clip()
+                let colors = [light.cgColor, dark.cgColor] as CFArray
+                let gradient = CGGradient(colorsSpace: colorSpace, colors: colors, locations: nil)!
+                context.drawLinearGradient(gradient, start: CGPoint(x: rect.minX, y: rect.minY),
+                                           end: CGPoint(x: rect.maxX, y: rect.maxY),
+                                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                context.restoreGState()
             }
-            container.addChild(sprite)
-            return
+            let rim = isRed ? UIColor(red: 0.61, green: 0.25, blue: 0.18, alpha: 1)
+                            : UIColor(red: 0.25, green: 0.32, blue: 0.32, alpha: 1)
+            let bevel = isRed ? UIColor(red: 1, green: 0.87, blue: 0.69, alpha: 1)
+                              : UIColor(red: 0.91, green: 0.96, blue: 0.89, alpha: 1)
+            fill(CGRect(x: 5, y: 11, width: 118, height: 116), from: rim,
+                 to: UIColor(white: 0.16, alpha: 1))
+            fill(CGRect(x: 5, y: 4, width: 118, height: 116), from: bevel, to: rim)
+            fill(CGRect(x: 10, y: 8, width: 108, height: 108),
+                 from: UIColor(red: 1, green: 0.98, blue: 0.91, alpha: 1),
+                 to: isRed ? UIColor(red: 0.94, green: 0.76, blue: 0.60, alpha: 1)
+                           : UIColor(red: 0.76, green: 0.83, blue: 0.76, alpha: 1))
+            context.setStrokeColor(rim.withAlphaComponent(0.45).cgColor)
+            context.setLineWidth(1.5)
+            context.strokeEllipse(in: CGRect(x: 18, y: 16, width: 92, height: 92))
+        }
+        return SKTexture(image: image)
+    }
+
+    private func lightGlyph(for piece: Piece, color: UIColor) -> SKTexture? {
+        if let cached = lightGlyphs[piece.code] { return cached }
+        guard let glyph = AssetLoader.uiImage(named: piece.code, ext: "png", subdirectory: "Assets/calligraphy") else {
+            return nil
+        }
+        let bounds = CGRect(origin: .zero, size: glyph.size)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = glyph.scale
+        let image = UIGraphicsImageRenderer(size: glyph.size, format: format).image { renderer in
+            glyph.draw(in: bounds)
+            renderer.cgContext.setBlendMode(.sourceIn)
+            renderer.cgContext.setFillColor(color.cgColor)
+            renderer.cgContext.fill(bounds)
+        }
+        let texture = SKTexture(image: image)
+        lightGlyphs[piece.code] = texture
+        return texture
+    }
+
+    private func addGlyph(to container: SKNode, piece: Piece, radius pieceRadius: CGFloat, textColor: UIColor, yOffset: CGFloat) {
+        let radius = pieceRadius * 0.92
+        if currentPieceStyle == .calligraphy {
+            let needsLightInk = (currentTheme == .forest && piece.side == .black) ||
+                (currentTheme == .nulltale && piece.side == .red)
+            let texture = needsLightInk ? lightGlyph(for: piece, color: textColor) :
+                AssetLoader.texture(named: piece.code, ext: "png", subdirectory: "Assets/calligraphy")
+            if let texture {
+                let sprite = SKSpriteNode(texture: texture)
+                sprite.size = CGSize(width: radius * 1.75, height: radius * 1.75)
+                sprite.position = CGPoint(x: 0, y: yOffset)
+                if currentTheme == .classic {
+                    sprite.color = textColor
+                    sprite.colorBlendFactor = 0.85
+                }
+                container.addChild(sprite)
+                return
+            }
         }
 
         switch currentPieceStyle {
@@ -645,17 +843,12 @@ final class XiangqiBoardScene: SKScene {
     // MARK: - Hints & Indicators
     private func rebuildHints() {
         hintsLayer.removeAllChildren()
+        captureHintsLayer.removeAllChildren()
 
-        if let lm = lastMove {
-            for (r, c) in [(lm.fromR, lm.fromC), (lm.toR, lm.toC)] {
-                let box = SKShapeNode(rectOf: CGSize(width: cellSize * 0.96, height: cellSize * 0.96), cornerRadius: 6)
-                box.strokeColor = UIColor(red: 1, green: 0.83, blue: 0.32, alpha: 1)
-                box.fillColor = UIColor(red: 0.98, green: 0.82, blue: 0.28, alpha: 0.12)
-                box.lineWidth = 2.0
-                box.position = pointFor(r: r, c: c)
-                addOutlinedHint(box)
-            }
+        if let move = lastMove, let piece = currentBoard[move.toR][move.toC] {
+            drawMoveTrail(move, side: piece.side)
         }
+        updatePieceOutlines()
 
         if let cm = coachMove {
             let fromPt = pointFor(r: cm.fromR, c: cm.fromC)
@@ -683,31 +876,12 @@ final class XiangqiBoardScene: SKScene {
             hintsLayer.addChild(target)
         }
 
-        if let sel = selectedSquare {
-            let ring = SKShapeNode(circleOfRadius: cellSize * 0.53)
-            ring.strokeColor = UIColor(red: 1, green: 0.98, blue: 0.85, alpha: 1)
-            ring.fillColor = .clear
-            ring.lineWidth = 2.6
-            ring.position = pointFor(r: sel.r, c: sel.c)
-            addOutlinedHint(ring)
-        }
-
-        for m in legalMoves {
-            let pt = pointFor(r: m.toR, c: m.toC)
-            if currentBoard[m.toR][m.toC] != nil {
-                let capRing = SKShapeNode(circleOfRadius: cellSize * 0.46)
-                capRing.strokeColor = UIColor.systemRed.withAlphaComponent(0.92)
-                capRing.fillColor = UIColor.systemRed.withAlphaComponent(0.18)
-                capRing.lineWidth = 2.8
-                capRing.position = pt
-                hintsLayer.addChild(capRing)
+        for move in legalMoves {
+            let point = pointFor(r: move.toR, c: move.toC)
+            if currentBoard[move.toR][move.toC] == nil {
+                drawLegalDestination(at: point)
             } else {
-                let dot = SKShapeNode(circleOfRadius: cellSize * 0.14)
-                dot.fillColor = UIColor.systemGreen.withAlphaComponent(0.88)
-                dot.strokeColor = UIColor.white.withAlphaComponent(0.65)
-                dot.lineWidth = 1.2
-                dot.position = pt
-                hintsLayer.addChild(dot)
+                drawCaptureTarget(at: point)
             }
         }
 
@@ -728,37 +902,180 @@ final class XiangqiBoardScene: SKScene {
         }
     }
 
-    // MARK: - Particle FX & Ambience
-    private func addOutlinedHint(_ hint: SKShapeNode) {
-        let outline = SKShapeNode()
-        outline.path = hint.path
-        outline.position = hint.position
-        outline.lineWidth = hint.lineWidth + 2.5
-        outline.strokeColor = UIColor(white: 0.08, alpha: 1)
-        hintsLayer.addChild(outline)
-        hint.zPosition = 1
-        hintsLayer.addChild(hint)
-    }
+    private func updatePieceOutlines() {
+        let lastDestination = lastMove.map { BoardSquare(r: $0.toR, c: $0.toC) }
+        for (square, piece) in pieceNodes {
+            piece.outline?.removeFromParent()
+            piece.outline = nil
+            let selected = square == selectedSquare && piece !== movingPiece
+            guard selected || square == lastDestination else { continue }
 
-    private func spawnCaptureFX(at pos: CGPoint, side: Side) {
-        let color = side == .red ? UIColor.systemOrange : UIColor.systemCyan
-        for _ in 0..<12 {
-            let spark = SKShapeNode(circleOfRadius: CGFloat.random(in: 2.2...4.5))
-            spark.fillColor = color
-            spark.strokeColor = .clear
-            spark.position = pos
-            fxLayer.addChild(spark)
-
-            let angle = CGFloat.random(in: 0...(2 * .pi))
-            let dist = CGFloat.random(in: cellSize * 0.35...cellSize * 0.95)
-            let dest = CGPoint(x: pos.x + cos(angle) * dist, y: pos.y + sin(angle) * dist)
-            let move = SKAction.move(to: dest, duration: 0.32)
-            move.timingMode = .easeOut
-            let fade = SKAction.fadeOut(withDuration: 0.32)
-            spark.run(SKAction.sequence([SKAction.group([move, fade]), SKAction.removeFromParent()]))
+            let radius = cellSize * 0.45
+            let size = CGSize(width: radius * 2, height: radius * 2)
+            let outline = currentTheme == .nulltale
+                ? SKShapeNode(rectOf: size, cornerRadius: cellSize * 0.07)
+                : SKShapeNode(circleOfRadius: radius)
+            outline.strokeColor = boardColor(selected ? 0xf59e0b : currentTheme == .forest ? 0x60a5fa : 0x2563eb)
+            outline.lineWidth = cellSize * (selected ? 0.065 : 0.055)
+            outline.glowWidth = currentTheme == .forest ? cellSize * 0.035 : 0
+            outline.zPosition = -0.3
+            piece.face.addChild(outline)
+            piece.outline = outline
         }
     }
 
+    private func drawMoveTrail(_ move: Move, side: Side) {
+        let origin = pointFor(r: move.fromR, c: move.fromC)
+        let target = pointFor(r: move.toR, c: move.toC)
+        let dx = target.x - origin.x
+        let dy = target.y - origin.y
+        let distance = hypot(dx, dy)
+        guard distance > 0 else { return }
+
+        let unit = cellSize / 60
+        let count = max(3, min(9, Int((distance / (36 * unit)).rounded())))
+        let fromColumn = isFlipped ? 8 - move.fromC : move.fromC
+        let fromRow = isFlipped ? 9 - move.fromR : move.fromR
+        let toColumn = isFlipped ? 8 - move.toC : move.toC
+        let seed = CGFloat(30 + fromColumn * 60) * 12.9898
+            + CGFloat(30 + fromRow * 60) * 78.233
+            + CGFloat(30 + toColumn * 60) * 37.719
+        var points = [origin]
+        for index in 1..<count {
+            let t = CGFloat(index) / CGFloat(count)
+            let wave = (1.2 + 2 * abs(sin(seed + CGFloat(index) * 43.17))) * unit
+            let offset = index.isMultiple(of: 2) ? wave : -wave
+            points.append(CGPoint(x: origin.x + dx * t + dy / distance * offset,
+                                  y: origin.y + dy * t - dx / distance * offset))
+        }
+        points.append(target)
+
+        let path = CGMutablePath()
+        path.move(to: origin)
+        for index in 1..<count {
+            let control = points[index]
+            let next = points[index + 1]
+            let midpoint = CGPoint(x: (control.x + next.x) / 2, y: (control.y + next.y) / 2)
+            path.addQuadCurve(to: midpoint, control: control)
+        }
+        path.addLine(to: target)
+        let dashed = path.copy(dashingWithPhase: 0, lengths: [9, 5, 4, 6, 11, 4, 6, 5].map { $0 * unit })
+
+        let color: UInt32
+        let outline: UInt32?
+        switch currentTheme {
+        case .classic, .forest:
+            (color, outline) = (side == .red ? 0xf59e0b : 0x38bdf8, nil)
+        case .paperMap:
+            (color, outline) = (side == .red ? 0xb91c1c : 0x1e4e5a, 0xf5ebd6)
+        case .pixel, .nulltale:
+            (color, outline) = (side == .red ? 0xf6c85f : 0x7ad7f0, 0x1b1d17)
+        }
+
+        if let outline {
+            let edge = SKShapeNode(path: dashed)
+            edge.strokeColor = boardColor(outline, alpha: 0.88)
+            edge.lineWidth = 5.5 * unit
+            hintsLayer.addChild(edge)
+        }
+        let trail = SKShapeNode(path: dashed)
+        trail.strokeColor = boardColor(color, alpha: outline == nil ? 0.88 : 0.96)
+        trail.lineWidth = (outline == nil ? 2.8 : 3) * unit
+        trail.lineCap = outline == nil ? .round : .butt
+        trail.zPosition = 1
+        hintsLayer.addChild(trail)
+
+        let startRing = SKShapeNode(circleOfRadius: cellSize * 0.144)
+        startRing.position = origin
+        startRing.strokeColor = boardColor(0x2563eb, alpha: 0.75)
+        startRing.fillColor = boardColor(0x2563eb, alpha: 0.20)
+        startRing.lineWidth = 2 * unit
+        startRing.zPosition = 2
+        hintsLayer.addChild(startRing)
+
+        let start = outline == nil ? SKShapeNode(circleOfRadius: 4.5 * unit)
+            : SKShapeNode(rectOf: CGSize(width: 8 * unit, height: 8 * unit))
+        start.position = origin
+        start.fillColor = boardColor(color, alpha: outline == nil ? 0.78 : 1)
+        start.strokeColor = outline.map { boardColor($0) } ?? .clear
+        start.lineWidth = 2 * unit
+        start.zPosition = 3
+        hintsLayer.addChild(start)
+    }
+
+    private func drawLegalDestination(at point: CGPoint) {
+        switch currentTheme {
+        case .pixel:
+            addHintSprite("pixel-move", at: point, scale: 0.495, to: hintsLayer)
+        case .nulltale:
+            addHintSprite("nulltale-move", at: point, scale: 0.45, to: hintsLayer)
+        case .classic, .forest, .paperMap:
+            let paper = currentTheme == .paperMap
+            let dot = SKShapeNode(circleOfRadius: cellSize * (paper ? 0.153 : 0.162))
+            dot.position = point
+            dot.fillColor = paper ? boardColor(0x7d6142) : boardColor(0x16a34a, alpha: 0.78)
+            dot.strokeColor = boardColor(paper ? 0x2b1d12 : 0xdcfce7)
+            dot.lineWidth = cellSize * 0.045
+            dot.zPosition = 4
+            hintsLayer.addChild(dot)
+
+            if paper {
+                let highlight = SKShapeNode(circleOfRadius: cellSize * 0.055)
+                highlight.position = CGPoint(x: -cellSize * 0.04, y: cellSize * 0.04)
+                highlight.fillColor = boardColor(0xe6d5b8, alpha: 0.85)
+                highlight.strokeColor = .clear
+                highlight.glowWidth = cellSize * 0.035
+                dot.addChild(highlight)
+            }
+        }
+    }
+
+    private func addHintSprite(_ name: String, at point: CGPoint, scale: CGFloat, to layer: SKNode) {
+        guard let texture = AssetLoader.texture(named: name, ext: "png", subdirectory: "Assets/board-hints") else {
+            return
+        }
+        texture.filteringMode = currentTheme == .paperMap ? .linear : .nearest
+        let diameter = scale * cellSize
+        let marker = SKSpriteNode(texture: texture, size: CGSize(width: diameter, height: diameter))
+        marker.position = point
+        marker.zPosition = 4
+        layer.addChild(marker)
+    }
+
+    private func drawCaptureTarget(at point: CGPoint) {
+        let theme = currentTheme
+        if theme == .classic || theme == .forest {
+            let radius = cellSize * 0.468
+            let circle = CGPath(ellipseIn: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius),
+                                transform: nil)
+            let tint = SKShapeNode(path: circle)
+            tint.position = point
+            tint.fillColor = boardColor(0xdc2626, alpha: 0.16)
+            tint.strokeColor = .clear
+            captureHintsLayer.addChild(tint)
+            let dash = circle.copy(dashingWithPhase: 0, lengths: [0.105 * cellSize, 0.07 * cellSize])
+            let ring = SKShapeNode(path: dash)
+            ring.position = point
+            ring.strokeColor = boardColor(0xdc2626)
+            ring.lineWidth = cellSize * 0.055
+            ring.zPosition = 1
+            captureHintsLayer.addChild(ring)
+            return
+        }
+
+        switch theme {
+        case .pixel:
+            addHintSprite("pixel-capture", at: point, scale: 0.725, to: captureHintsLayer)
+        case .nulltale:
+            addHintSprite("nulltale-capture", at: point, scale: 1.026, to: captureHintsLayer)
+        case .paperMap:
+            addHintSprite("paper-map-capture", at: point, scale: 0.719, to: captureHintsLayer)
+        case .classic, .forest:
+            break
+        }
+    }
+
+    // MARK: - Ambience
     private func rebuildAmbience() {
         ambienceLayer.removeAllChildren()
         guard !reduceMotion, currentTheme == .forest || currentTheme == .nulltale else { return }

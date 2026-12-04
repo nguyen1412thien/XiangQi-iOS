@@ -450,10 +450,8 @@ struct ContentView: View {
     private var matchMenu: some View {
         Menu {
             Section {
-                Button("Ván mới", systemImage: "plus.circle", action: requestNewGame)
-                    .disabled(vm.mode == .pvp && !vm.canOfferRematch)
                 Button("Cài đặt", systemImage: "gearshape") { sheet = .settings }
-                Button("Về menu chính", systemImage: "house") {
+                Button("Menu", systemImage: "house") {
                     if vm.gameOver {
                         returnToMainMenu()
                     } else {
@@ -462,7 +460,9 @@ struct ContentView: View {
                 }
             }
             Section {
-                Button("Lưu cờ", systemImage: "tray.and.arrow.down") { sheet = .saves }
+                Button("Lưu", systemImage: "tray.and.arrow.down") { sheet = .saves }
+                Button("Ván mới", systemImage: "plus.circle", action: requestNewGame)
+                    .disabled(vm.mode == .pvp && !vm.canOfferRematch)
                 if vm.mode == .pvp {
                     Button("Phòng PvP", systemImage: "person.2") { sheet = .lobby }
                 }

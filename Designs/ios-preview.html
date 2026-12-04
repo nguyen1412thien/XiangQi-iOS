@@ -116,9 +116,9 @@ const home = `<button class="gear glass" aria-label="Cài đặt" data-settings>
 const dock = (icon,title,attrs) => `<button ${attrs}>${symbol(icon,"dock-icon")}${title}</button>`;
 const match = `<div class="match"><div class="turn">Lượt Đỏ đi</div><canvas class="board" role="img" aria-label="Bàn cờ tướng với ô được chọn và dấu nước đi cuối"></canvas><div class="dock"><div class="dock-group glass">${dock("list.bullet.rectangle","Biên bản",'data-go="2"')}${dock("lightbulb","Cố vấn",'data-coach')}${dock("flag.fill","Đầu hàng",'data-go="4"')}</div><div class="dock-group glass">${dock("ellipsis","Menu",'data-go="3"')}</div></div></div>`;
 const sheet = (title, content) => `<div class="dimmer"></div><section class="sheet" aria-label="${title}"><div class="grabber"></div><h3 class="sheet-title">${title}<button class="close glass" data-go="1" aria-label="Đóng">${symbol("xmark")}</button></h3><div class="sheet-content">${content}</div></section>`;
-const rows = [["plus.circle","Ván mới","data-new"],["gearshape","Cài đặt","data-settings"],["house","Về menu chính","data-main"],["tray.and.arrow.down","Lưu cờ","data-save"],["speaker.wave.2","Tắt âm thanh và rung","data-sound"]];
+const rows = [["plus.circle","Ván mới","data-new"],["tray.and.arrow.down","Lưu","data-save"],["house","Menu","data-main"],["gearshape","Cài đặt","data-settings"]];
 const menuSection = (items) => `<div class="menu-section">${items.map(([icon,label,action]) => `<button class="sheet-row" ${action}>${symbol(icon,"menu-icon")}<span>${label}</span></button>`).join("")}</div>`;
-const menu = sheet("Menu", menuSection(rows.slice(0, 3)) + menuSection(rows.slice(3)));
+const menu = sheet("Menu", menuSection(rows.slice(0, 2)) + menuSection(rows.slice(2, 4)));
 const history = sheet("Biên bản (2 nước)", '<div class="replay" aria-label="Điều khiển xem lại">' + [["backward.end.fill","Về đầu ván"],["chevron.left","Nước trước"],["play.fill","Phát lại"],["chevron.right","Nước sau"],["forward.end.fill","Về hiện tại"]].map(([icon,label])=>`<button class="glass" aria-label="${label}" data-go="1">${symbol(icon)}</button>`).join("") + '</div><ol class="history"><li>1. <b>●　P5+1</b></li><li>2. <b>●　H2+3</b></li></ol>');
 const dialog = (title,message,action,dest) => `<div class="dimmer"></div><section class="dialog" aria-label="${title}"><h3>${title}</h3><p>${message}</p><div><button data-go="1">Tiếp tục chơi</button><button data-go="${dest}">${action}</button></div></section>`;
 let style = "light";
@@ -171,11 +171,6 @@ screens.addEventListener("click",e=>{
   const show=(markup)=>{phone.querySelectorAll(".dimmer,.sheet,.dialog").forEach(el=>el.remove());phone.insertAdjacentHTML("beforeend",markup);phone.querySelector(".close,.dialog button")?.focus();};
   if(button.hasAttribute("data-new"))show(dialog("Bắt đầu ván mới?","Ván mới sẽ thay thế ván đang chơi.","Ván mới",1));
   if(button.hasAttribute("data-main"))show(dialog("Về menu chính?","Bạn sẽ rời ván đang chơi.","Về menu chính",0));
-  if(button.hasAttribute("data-sound")){
-    const isOn=button.firstElementChild.dataset.symbol==="speaker.wave.2";
-    button.firstElementChild.dataset.symbol=isOn?"speaker.slash":"speaker.wave.2";
-    button.lastElementChild.textContent=isOn?"Bật âm thanh và rung":"Tắt âm thanh và rung";
-  }
   if(button.hasAttribute("data-settings")||button.hasAttribute("data-coach")||button.hasAttribute("data-save"))show(sheet(button.getAttribute("aria-label")||button.textContent.trim().replace(/^[^\p{L}]+/u,""),""));
 });
 render();

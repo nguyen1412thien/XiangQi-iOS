@@ -741,6 +741,10 @@ final class GameViewModel {
         guard let room = try? await pvpService.fetchRoom(roomId: id),
               !Task.isCancelled, roomSession == session else { return }
         applyPvpRoomState(room)
+    func suspendPvpRoom() {
+        if mode == .pvp { pvpService.disconnectStream() }
+    }
+
     }
 
     func leavePvpRoom() {

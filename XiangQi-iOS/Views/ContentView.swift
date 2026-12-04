@@ -82,7 +82,11 @@ struct ContentView: View {
         }
         .tint(accent)
         .task(id: scenePhase) {
-            if scenePhase == .active { await vm.resumePvpRoom() }
+            if scenePhase == .active {
+                await vm.resumePvpRoom()
+            } else if scenePhase == .background {
+                vm.suspendPvpRoom()
+            }
         }
         .onChange(of: vm.pvpRoom?.gameId) { showsRematchChoices = false }
         .onChange(of: vm.visibleRematchOffer?.id) { showsRematchChoices = false }

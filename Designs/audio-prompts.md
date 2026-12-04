@@ -43,7 +43,7 @@ Các mẫu vào trận, đi quân và ăn quân được cắt đầu/đuôi, c�
 - Ba mẫu Bản Đồ Cổ dùng CC0. [Breviceps](https://freesound.org/people/Breviceps/sounds/447931/), [OwlStorm](https://freesound.org/people/OwlStorm/sounds/151220/) và [I.fekry](https://freesound.org/people/I.fekry/sounds/470710/).
 - Tiếng đi quân Đền Đá Cổ dùng [Clicking Large Stones Together 1 của F.M.Audio](https://freesound.org/people/F.M.Audio/sounds/570526/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bản MP3 nghe thử được chuyển sang WAV mono 44,1 kHz, cân mức và làm mờ nhẹ hai mép. Hầm Ngục Tối dùng `click-8bit` của Kenney. Tiếng ăn quân Đền Đá Cổ dùng [Stone Hit của CamoMano](https://freesound.org/people/CamoMano/sounds/431019/), CC0.
 - Tiếng vào trận Đền Đá Cổ là [Doom Bell của Ev-Dawg](https://freesound.org/people/Ev-Dawg/sounds/335991/), CC BY-NC 3.0. Bản trong nhánh dùng đoạn đầu để kiểm thử phi thương mại.
-- Cả bốn chủ đề dùng `check_zh_cn.wav`, câu “将军！” tổng hợp từ giọng nam `zm_010` của [Kokoro-82M-v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (mô hình Apache-2.0). Hai âm tiết dùng thanh một. Bản tích hợp bỏ khoảng lặng đầu/đuôi, cân mức và xuất WAV PCM mono 44,1 kHz.
+- Cả bốn chủ đề dùng chung `check_zh_cn.wav` cho tiếng chiếu tướng. Bản hiện tại lấy từ MP3 do người dùng cung cấp từ tài nguyên game Tencent QQ, được chuyển sang WAV PCM mono 44,1 kHz để tương thích với bộ phát âm thanh của app và tăng gain nhẹ 12%.
 
 ### Chọn quân và kết trận của Đền Đá Cổ
 

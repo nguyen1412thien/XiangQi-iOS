@@ -65,10 +65,8 @@ struct SettingsSheet: View {
 private struct AudioCreditsView: View {
     var body: some View {
         List {
-            Section("Giọng chiếu tướng") {
-                Text("“将军” © 2009 Yue Tan, The Shtooka Project. Bản thu được chuyển từ Ogg sang WAV và tăng mức âm nhẹ.")
-                Link("Bản thu gốc", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Zh-jiangjun.ogg")!)
-                Link("Giấy phép CC BY-SA 3.0 US", destination: URL(string: "https://creativecommons.org/licenses/by-sa/3.0/us/")!)
+            Section("Âm thanh chiếu tướng") {
+                Text("Âm thanh do người dùng cung cấp, lấy từ tài nguyên game Tencent QQ; đã chuyển từ MP3 sang WAV PCM mono 44,1 kHz và tăng âm lượng nhẹ.")
             }
 
             Section("Đền Đá Cổ (Pixel)") {

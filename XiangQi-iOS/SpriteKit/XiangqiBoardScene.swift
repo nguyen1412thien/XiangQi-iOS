@@ -649,7 +649,7 @@ final class XiangqiBoardScene: SKScene {
                                    duration: min(reduceMotion ? 0.08 : 0.14, travel))
         var motionActions = [slide, lift]
         if isCheck, let audioID {
-            let lead = min(0.04, travel * 0.25)
+            let lead = min(0.10, travel * 0.35)
             let checkCue = SKAction.sequence([
                 .wait(forDuration: max(0, travel - lead)),
                 .run { [weak self] in self?.onCheckCue?(audioID) }

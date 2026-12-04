@@ -6,6 +6,7 @@ import UIKit
 final class XiangqiBoardScene: SKScene {
     var onMoveContact: ((UUID) -> Void)?
     var onCheckCue: ((UUID) -> Void)?
+    var onUndoMoveContact: ((UUID) -> Void)?
     private var awaitingMoveContact = false
 
     var onSquareTapped: ((Int, Int) -> Void)?
@@ -124,7 +125,10 @@ final class XiangqiBoardScene: SKScene {
         coachMove: Move?,
         inCheckSide: Side?,
         reduceMotion: Bool,
-        moveAudioID: UUID?
+        moveAudioID: UUID?,
+        moveIsCheck: Bool,
+        undoMove: Move?,
+        undoMoveAudioID: UUID?
     ) {
         let themeChanged = theme != currentTheme
         let styleChanged = pieceStyle != currentPieceStyle
@@ -165,8 +169,18 @@ final class XiangqiBoardScene: SKScene {
             awaitingMoveContact = false
             rebuildPieces()
             if let moveAudioID { reportMoveContact(moveAudioID) }
+            if let undoMoveAudioID { reportUndoMoveContact(undoMoveAudioID) }
         } else if boardChanged {
-            if let move = lastMove,
+            if let undoMove,
+               XiangqiEngine.applyMove(board, move: undoMove) == prevBoard,
+               let mover = pieceNodes[BoardSquare(r: undoMove.toR, c: undoMove.toC)] {
+                animateUndo(
+                    undoMove,
+                    mover: mover,
+                    restoredPiece: board[undoMove.toR][undoMove.toC],
+                    audioID: undoMoveAudioID
+                )
+            } else if let move = lastMove,
                prevBoard[move.fromR][move.fromC] != nil,
                XiangqiEngine.applyMove(prevBoard, move: move) == board,
                let mover = pieceNodes[BoardSquare(r: move.fromR, c: move.fromC)] {
@@ -174,12 +188,13 @@ final class XiangqiBoardScene: SKScene {
                     move,
                     mover: mover,
                     audioID: moveAudioID,
-                    isCheck: inCheckSide != nil
+                    isCheck: moveIsCheck
                 )
             } else {
                 awaitingMoveContact = false
                 rebuildPieces()
                 if let moveAudioID { reportMoveContact(moveAudioID) }
+                if let undoMoveAudioID { reportUndoMoveContact(undoMoveAudioID) }
             }
         }
         updateSelection()
@@ -608,6 +623,85 @@ final class XiangqiBoardScene: SKScene {
 
     private func reportMoveContact(_ id: UUID) {
         DispatchQueue.main.async { [weak self] in self?.onMoveContact?(id) }
+    }
+
+    private func reportUndoMoveContact(_ id: UUID) {
+        DispatchQueue.main.async { [weak self] in self?.onUndoMoveContact?(id) }
+    }
+
+    private func animateUndo(
+        _ move: Move,
+        mover: PieceNode,
+        restoredPiece: Piece?,
+        audioID: UUID?
+    ) {
+        awaitingMoveContact = true
+        let source = BoardSquare(r: move.fromR, c: move.fromC)
+        let destination = BoardSquare(r: move.toR, c: move.toC)
+
+        if let previous = movingPiece,
+           let square = pieceNodes.first(where: { $0.value === previous })?.key {
+            previous.removeAction(forKey: "flight")
+            previous.position = pointFor(r: square.r, c: square.c)
+            previous.zPosition = 1
+            setElevation(0, on: previous)
+        }
+        capturedPiece?.removeFromParent()
+        capturedPiece = nil
+
+        pieceNodes.removeValue(forKey: source)
+        pieceNodes[source] = mover
+        movingPiece = mover
+        mover.removeAllActions()
+        mover.isSelected = false
+        mover.zPosition = 6
+
+        if let restoredPiece {
+            let restoredNode = makePieceNode(piece: restoredPiece, radius: cellSize * 0.44)
+            restoredNode.position = pointFor(r: destination.r, c: destination.c)
+            setElevation(0, on: restoredNode)
+            restoredNode.alpha = 0
+            restoredNode.face.setScale(0.88)
+            restoredNode.zPosition = 1
+            piecesLayer.addChild(restoredNode)
+            pieceNodes[destination] = restoredNode
+            let appearDuration = min(0.12, reduceMotion ? 0.08 : 0.12)
+            restoredNode.run(.group([
+                .fadeIn(withDuration: appearDuration),
+                .run { [weak restoredNode] in
+                    restoredNode?.face.run(.scale(to: 1, duration: appearDuration), withKey: "restore")
+                }
+            ]), withKey: "restore")
+        } else {
+            pieceNodes.removeValue(forKey: destination)
+        }
+
+        let target = pointFor(r: source.r, c: source.c)
+        let distance = Double(hypot(target.x - mover.position.x, target.y - mover.position.y) / cellSize)
+        let travel = reduceMotion ? 0.12 : min(0.36, 0.22 + 0.022 * distance)
+        let slide = SKAction.move(to: target, duration: travel)
+        slide.timingMode = .easeInEaseOut
+        let lift = elevationAction(for: mover, from: mover.elevation, to: liftedElevation,
+                                   duration: min(reduceMotion ? 0.08 : 0.14, travel))
+
+        mover.run(.sequence([
+            .group([slide, lift]),
+            .run { [weak self, weak mover] in
+                guard let self, let mover else { return }
+                mover.position = target
+                self.awaitingMoveContact = false
+                self.rebuildHints()
+                if let audioID { self.onUndoMoveContact?(audioID) }
+            },
+            landing(for: mover, from: liftedElevation),
+            .run { [weak self, weak mover] in
+                guard let self, let mover else { return }
+                mover.zPosition = 1
+                self.movingPiece = nil
+                self.updateSelection()
+                self.updatePieceOutlines()
+            }
+        ]), withKey: "flight")
     }
 
     private func animateMove(_ move: Move, mover: PieceNode, audioID: UUID?, isCheck: Bool) {

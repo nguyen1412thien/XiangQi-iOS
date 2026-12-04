@@ -14,8 +14,12 @@ struct SpriteKitBoardView: UIViewRepresentable {
     let coachMove: Move?
     let inCheckSide: Side?
     let moveAudioID: UUID?
+    let moveIsCheck: Bool
+    let undoMove: Move?
+    let undoMoveAudioID: UUID?
     let onMoveContact: (UUID) -> Void
     let onCheckCue: (UUID) -> Void
+    let onUndoMoveContact: (UUID) -> Void
     let onSquareTapped: (Int, Int) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -49,6 +53,7 @@ struct SpriteKitBoardView: UIViewRepresentable {
     private func configure(_ scene: XiangqiBoardScene) {
         scene.onMoveContact = onMoveContact
         scene.onCheckCue = onCheckCue
+        scene.onUndoMoveContact = onUndoMoveContact
         scene.onSquareTapped = onSquareTapped
         scene.updateState(
             board: board,
@@ -61,7 +66,10 @@ struct SpriteKitBoardView: UIViewRepresentable {
             coachMove: coachMove,
             inCheckSide: inCheckSide,
             reduceMotion: reduceMotion,
-            moveAudioID: moveAudioID
+            moveAudioID: moveAudioID,
+            moveIsCheck: moveIsCheck,
+            undoMove: undoMove,
+            undoMoveAudioID: undoMoveAudioID
         )
     }
 

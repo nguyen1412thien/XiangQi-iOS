@@ -12,7 +12,7 @@ struct ContentView: View {
     @State private var showsRematchChoices = false
 
     private enum Panel: String, Identifiable {
-        case settings, aiSetup, coach, moves, review, saves, lobby
+        case settings, aiSetup, coach, moves, saves, lobby
         var id: Self { self }
     }
 
@@ -114,8 +114,6 @@ struct ContentView: View {
                     .onDisappear { vm.isChatOpen = false }
             case .moves:
                 MoveHistorySheet()
-            case .review:
-                MoveHistorySheet { boardView }
             case .saves:
                 SavedGamesSheet()
             case .lobby:
@@ -330,8 +328,12 @@ struct ContentView: View {
             coachMove: vm.replayIndex == nil ? vm.coachHighlightMove : nil,
             inCheckSide: vm.replayIndex == nil ? vm.inCheckSide : nil,
             moveAudioID: vm.moveAudioID,
+            moveIsCheck: vm.moveIsCheck,
+            undoMove: vm.undoMove,
+            undoMoveAudioID: vm.undoMoveAudioID,
             onMoveContact: { vm.playMoveAudio(id: $0) },
             onCheckCue: { vm.playCheckAudio(id: $0) },
+            onUndoMoveContact: { vm.playUndoMoveAudio(id: $0) },
             onSquareTapped: { vm.handleSquareTap(r: $0, c: $1) }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -406,21 +408,21 @@ struct ContentView: View {
     private var gameToolbar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                HStack(spacing: 0) {
-                    toolbarButton("Biên bản", icon: "list.number") {
-                        sheet = .moves
+                if vm.mode == .ai && !dynamicTypeSize.isAccessibilitySize {
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        gameToolbarButtons.frame(maxWidth: 260)
+                        Spacer(minLength: 0)
                     }
-                    if vm.mode != .local {
-                        toolbarButton(vm.mode == .pvp ? "Chat" : "Cố vấn", icon: vm.mode == .pvp ? "bubble.left.and.bubble.right" : "sparkles",
-                                      badge: vm.unreadChatCount) { sheet = .coach }
-                            .accessibilityHint(vm.mode == .pvp ? Text("Mở chat PvP") : Text("Mở cố vấn"))
-                    }
-                    toolbarButton("Đầu hàng", icon: "flag.fill", foreground: accent) { confirmation = .resign }
-                        .disabled(vm.gameOver)
+                    .padding(.horizontal, 4)
+                    .glassEffect(.regular, in: .capsule)
+                    .frame(maxWidth: .infinity)
+                } else {
+                    gameToolbarButtons
+                        .padding(.horizontal, 4)
+                        .glassEffect(.regular, in: .capsule)
+                        .frame(maxWidth: vm.mode == .local && !dynamicTypeSize.isAccessibilitySize ? 236 : .infinity)
                 }
-                .padding(.horizontal, 4)
-                .glassEffect(.regular, in: .capsule)
-                .frame(maxWidth: vm.mode == .local && !dynamicTypeSize.isAccessibilitySize ? 200 : .infinity)
 
                 if vm.mode == .local && !dynamicTypeSize.isAccessibilitySize {
                     Spacer(minLength: 0)
@@ -430,6 +432,27 @@ struct ContentView: View {
             }
             .frame(maxWidth: 440)
             .padding(.horizontal, 20)
+        }
+    }
+
+    private var gameToolbarButtons: some View {
+        HStack(spacing: 0) {
+            if vm.mode != .pvp {
+                toolbarButton("Lùi", icon: "chevron.backward") {
+                    vm.undoLastMove()
+                }
+                .disabled(!vm.canUndoMove)
+            }
+            toolbarButton("Biên bản", icon: "list.number") {
+                sheet = .moves
+            }
+            if vm.mode != .local {
+                toolbarButton(vm.mode == .pvp ? "Chat" : "Cố vấn", icon: vm.mode == .pvp ? "bubble.left.and.bubble.right" : "sparkles",
+                              badge: vm.unreadChatCount) { sheet = .coach }
+                    .accessibilityHint(vm.mode == .pvp ? Text("Mở chat PvP") : Text("Mở cố vấn"))
+            }
+            toolbarButton("Đầu hàng", icon: "flag.fill", foreground: accent) { confirmation = .resign }
+                .disabled(vm.gameOver)
         }
     }
 
@@ -512,9 +535,10 @@ struct ContentView: View {
                 }
             }
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(title == "Đầu hàng" ? .caption2.weight(.semibold) : .caption.weight(.semibold))
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.85)
+                .allowsTightening(true)
                 .multilineTextAlignment(.center)
         }
         .padding(.vertical, 7)
@@ -581,7 +605,6 @@ struct ContentView: View {
     private var gameOverActions: some View {
         Button {
             vm.jumpToReplay(vm.history.count)
-            sheet = .review
         } label: {
             gameOverButtonLabel("Xem lại", fillsWidth: true)
         }

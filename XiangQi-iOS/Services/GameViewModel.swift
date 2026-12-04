@@ -48,8 +48,18 @@ final class GameViewModel {
 
     // MARK: - Game State
     private var pendingMoveAudio: MoveRecord?
+    private var pendingReplayAudio: MoveRecord?
+    private var pendingUndoAudio: MoveRecord?
     private var preplayedCheckAudioID: UUID?
-    var moveAudioID: UUID? { replayIndex == nil ? pendingMoveAudio?.id : nil }
+    var moveAudioID: UUID? {
+        replayIndex == nil ? pendingMoveAudio?.id : pendingReplayAudio?.id
+    }
+    var moveIsCheck: Bool {
+        replayIndex == nil ? (pendingMoveAudio?.isCheck ?? (inCheckSide != nil))
+            : (pendingReplayAudio?.isCheck ?? false)
+    }
+    var undoMove: Move? { replayIndex == nil ? pendingUndoAudio?.move : nil }
+    var undoMoveAudioID: UUID? { replayIndex == nil ? pendingUndoAudio?.id : nil }
 
     var mode: GameMode = .ai
     var board: [[Piece?]] = XiangqiEngine.createInitialBoard()
@@ -60,6 +70,8 @@ final class GameViewModel {
     var winner: Side? = nil
     var gameOverReason: String = ""
     var isAIThinking: Bool = false
+    var canUndoMove: Bool { mode != .pvp && !history.isEmpty }
+    private var winStreakBeforeGameOver: Int?
 
     // Selection & Highlights
     var selectedSquare: BoardSquare? = nil
@@ -224,12 +236,15 @@ final class GameViewModel {
         }
 
         if self.mode != .pvp { gameSession = UUID() }
+        winStreakBeforeGameOver = nil
         isCoachTyping = false
 
         board = XiangqiEngine.createInitialBoard()
         turn = .red
         history = []
         pendingMoveAudio = nil
+        pendingReplayAudio = nil
+        pendingUndoAudio = nil
         preplayedCheckAudioID = nil
         gameOver = false
         winner = nil
@@ -299,6 +314,8 @@ final class GameViewModel {
     }
 
     func executeMove(_ move: Move, isRemoteOrAI: Bool) {
+        pendingReplayAudio = nil
+        pendingUndoAudio = nil
         let boardBefore = board
         let movingSide = turn
         let captured = boardBefore[move.toR][move.toC]
@@ -449,16 +466,38 @@ final class GameViewModel {
     }
 
     func playCheckAudio(id: UUID) {
+        if replayIndex != nil {
+            guard let record = pendingReplayAudio, record.id == id,
+                  record.isCheck, record.boardAfter == displayedBoard,
+                  preplayedCheckAudioID != id else { return }
+            preplayedCheckAudioID = id
+            SoundManager.shared.playCheck()
+            return
+        }
         guard let record = pendingMoveAudio, record.id == id, record.isCheck,
-              replayIndex == nil, record.boardAfter == board,
+              record.boardAfter == board,
               preplayedCheckAudioID != id else { return }
         preplayedCheckAudioID = id
         SoundManager.shared.playCheck()
     }
 
     func playMoveAudio(id: UUID) {
+        if replayIndex != nil {
+            guard let record = pendingReplayAudio, record.id == id,
+                  record.boardAfter == displayedBoard else { return }
+            let checkWasPreplayed = preplayedCheckAudioID == id
+            pendingReplayAudio = nil
+            preplayedCheckAudioID = nil
+            if record.isCheck && !checkWasPreplayed { SoundManager.shared.playCheck() }
+            if record.captured != nil {
+                SoundManager.shared.playCapture(isCheck: record.isCheck)
+            } else {
+                SoundManager.shared.playMove(isCheck: record.isCheck)
+            }
+            return
+        }
         guard let record = pendingMoveAudio, record.id == id,
-              replayIndex == nil, record.boardAfter == board else { return }
+              record.boardAfter == board else { return }
         let checkWasPreplayed = preplayedCheckAudioID == id
         pendingMoveAudio = nil
         preplayedCheckAudioID = nil
@@ -493,6 +532,9 @@ final class GameViewModel {
         }
 
         if mode == .ai, let winner {
+            if winStreakBeforeGameOver == nil {
+                winStreakBeforeGameOver = winStreak
+            }
             if winner == playerSide {
                 winStreak += 1
             } else {
@@ -502,18 +544,63 @@ final class GameViewModel {
     }
 
     // MARK: - Replay
-    func jumpToReplay(_ idx: Int?) {
+    func undoLastMove() {
+        guard canUndoMove, let record = history.popLast() else { return }
+
+        aiTask?.cancel()
+        aiTask = nil
+        gameSession = UUID()
         stopAutoReplay()
+        replayIndex = nil
+        pendingMoveAudio = nil
+        pendingReplayAudio = nil
+        preplayedCheckAudioID = nil
+        if gameOver, mode == .ai, let winStreakBeforeGameOver {
+            winStreak = winStreakBeforeGameOver
+            self.winStreakBeforeGameOver = nil
+        }
+
+        board = record.boardBefore
+        turn = record.side
+        lastMove = history.last?.move
+        pendingUndoAudio = record
+        isCoachTyping = false
+        selectedSquare = nil
+        legalMovesForSelected = []
+        coachHighlightMove = nil
+        inCheckSide = XiangqiEngine.isInCheck(board, side: turn) ? turn : nil
+        gameOver = false
+        winner = nil
+        gameOverReason = ""
+        isAIThinking = false
+    }
+
+    func playUndoMoveAudio(id: UUID) {
+        guard let record = pendingUndoAudio, record.id == id,
+              replayIndex == nil, record.boardBefore == board else { return }
+        pendingUndoAudio = nil
+        SoundManager.shared.playMove()
+    }
+
+    func jumpToReplay(_ idx: Int?) {
+        let previousIndex = replayIndex
+        stopAutoReplay()
+        pendingReplayAudio = nil
+        pendingUndoAudio = nil
+        preplayedCheckAudioID = nil
         if idx != nil {
             pendingMoveAudio = nil
-            preplayedCheckAudioID = nil
         }
         guard !history.isEmpty else {
             replayIndex = nil
             return
         }
         if let idx {
-            replayIndex = min(max(0, idx), history.count)
+            let nextIndex = min(max(0, idx), history.count)
+            if let previousIndex, nextIndex == previousIndex + 1, nextIndex > 0 {
+                pendingReplayAudio = history[nextIndex - 1]
+            }
+            replayIndex = nextIndex
         } else {
             replayIndex = nil
         }
@@ -527,6 +614,8 @@ final class GameViewModel {
         guard !history.isEmpty else { return }
         isAutoReplaying = true
         pendingMoveAudio = nil
+        pendingReplayAudio = nil
+        pendingUndoAudio = nil
         preplayedCheckAudioID = nil
         if replayIndex == nil || replayIndex == history.count {
             replayIndex = 0
@@ -536,7 +625,12 @@ final class GameViewModel {
                 try? await Task.sleep(for: .milliseconds(850))
                 if Task.isCancelled { break }
                 let cur = replayIndex ?? 0
-                replayIndex = min(cur + 1, history.count)
+                let nextIndex = min(cur + 1, history.count)
+                if nextIndex == cur + 1 {
+                    pendingReplayAudio = history[cur]
+                    preplayedCheckAudioID = nil
+                }
+                replayIndex = nextIndex
                 if replayIndex == history.count {
                     stopAutoReplay()
                     break
@@ -660,7 +754,9 @@ final class GameViewModel {
 
     func loadGame(_ save: SavedGame) {
         pendingMoveAudio = nil
+        pendingUndoAudio = nil
         preplayedCheckAudioID = nil
+        winStreakBeforeGameOver = nil
         aiTask?.cancel()
         stopAutoReplay()
         if mode == .pvp {

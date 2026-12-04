@@ -425,6 +425,19 @@ struct ContentView: View {
                         .accessibilityHint(vm.mode == .pvp ? Text("Mở chat PvP") : Text("Mở cố vấn"))
                     toolbarButton("Đầu hàng", icon: "flag.fill", foreground: accent) { confirmation = .resign }
                         .disabled(vm.gameOver)
+                    Button {
+                        vm.isSoundEnabled.toggle()
+                    } label: {
+                        toolbarLabel(
+                            icon: vm.isSoundEnabled ? "speaker.wave.2" : "speaker.slash",
+                            title: "Âm thanh"
+                        )
+                        .foregroundStyle(vm.isSoundEnabled ? .primary : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(vm.isSoundEnabled ? "Tắt âm thanh và rung" : "Bật âm thanh và rung")
+                    .accessibilityValue(vm.isSoundEnabled ? "Đang bật" : "Đang tắt")
+                    .accessibilityIdentifier("sound-toggle")
                 }
                 .padding(.horizontal, 4)
                 .glassEffect(.regular, in: .capsule)
@@ -465,12 +478,6 @@ struct ContentView: View {
                 Button("Lưu cờ", systemImage: "tray.and.arrow.down") { sheet = .saves }
                 if vm.mode == .pvp {
                     Button("Phòng PvP", systemImage: "person.2") { sheet = .lobby }
-                }
-                Button(
-                    vm.isSoundEnabled ? "Tắt âm thanh và rung" : "Bật âm thanh và rung",
-                    systemImage: vm.isSoundEnabled ? "speaker.wave.2" : "speaker.slash"
-                ) {
-                    vm.isSoundEnabled.toggle()
                 }
             }
         } label: {

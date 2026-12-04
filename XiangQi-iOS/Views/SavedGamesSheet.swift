@@ -65,6 +65,7 @@ struct SavedGamesSheet: View {
                         }
                     }
                     .listStyle(.plain)
+                    .scrollDismissesKeyboard(.never)
                 }
             }
             .alert("Mở ván đã lưu?", isPresented: Binding(
@@ -88,6 +89,7 @@ struct SavedGamesSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationContentInteraction(.scrolls)
     }
 
     private func load(_ game: SavedGame) {

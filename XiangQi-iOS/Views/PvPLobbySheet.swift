@@ -122,6 +122,7 @@ struct PvPLobbySheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.never)
             .alert(actionToConfirm == .leave ? "Rời phòng PvP?" : "Thay thế ván đang chơi?", isPresented: Binding(
                 get: { actionToConfirm != nil },
                 set: { if !$0 { actionToConfirm = nil } }
@@ -144,6 +145,7 @@ struct PvPLobbySheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationContentInteraction(.scrolls)
         .interactiveDismissDisabled(pendingAction != nil)
         .onChange(of: playingRoomID) { _, roomID in
             guard roomID != nil, pendingAction != .join else { return }

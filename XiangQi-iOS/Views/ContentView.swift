@@ -56,7 +56,6 @@ struct ContentView: View {
         Group {
             if inGame {
                 gameScreen
-                    .ignoresSafeArea(.keyboard, edges: .bottom)
                     .safeAreaInset(edge: .bottom, spacing: 8) {
                         gameToolbar
                     }
@@ -64,6 +63,7 @@ struct ContentView: View {
                 mainMenu
             }
         }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .background {
             LinearGradient(
                 colors: colorScheme == .dark

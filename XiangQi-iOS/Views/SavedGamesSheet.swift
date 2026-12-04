@@ -54,10 +54,14 @@ struct SavedGamesSheet: View {
                                 }
                             }
                             .tint(.primary)
-                        }
-                        .onDelete { offsets in
-                            let games = offsets.map { vm.savedGames[$0] }
-                            games.forEach(vm.deleteSave)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button {
+                                    vm.deleteSave(save)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .tint(.red)
+                            }
                         }
                     }
                     .listStyle(.plain)

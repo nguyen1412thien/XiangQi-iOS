@@ -8,13 +8,13 @@ enum XiangqiCoach {
 
     private static let knowledgeBase: [(keys: [String], answer: String)] = [
         (["pháo đầu", "phao dau", "đương đầu pháo"],
-         "**Pháo đầu** (`P2-5` hoặc `P8-5`) là thế khai cuộc tấn công trực diện vào Tốt giữa (Tốt đầu) và uy hiếp thẳng cung Tướng. Điểm mạnh là tạo thế công nhanh, dễ phối hợp Xe lộ 1/9 và Mã. Cách đỡ phổ biến nhất là **Bình phong mã** hoặc **Thuận pháo**."),
+         "**Pháo đầu** (`C2=5` hoặc `C8=5`) là thế khai cuộc tấn công trực diện vào Tốt giữa (Tốt đầu) và uy hiếp thẳng cung Tướng. Điểm mạnh là tạo thế công nhanh, dễ phối hợp Xe và Mã. Cách đỡ phổ biến nhất là **Bình phong mã** hoặc **Thuận pháo**."),
         (["bình phong mã", "binh phong ma"],
-         "**Bình phong mã** là nhảy cả 2 Mã lên lộ 3 và lộ 7 (`M2.3` và `M8.7`) để bảo vệ Tốt đầu, kết hợp dâng Tốt 3 hoặc Tốt 7 mở đường. Đây là thế thủ – phản công vững chắc nhất để chống Pháo đầu."),
+         "**Bình phong mã** là nhảy cả 2 Mã lên lộ 3 và lộ 7 (`H2+3` và `H8+7`) để bảo vệ Tốt đầu, kết hợp dâng Tốt 3 hoặc Tốt 7 mở đường. Đây là thế thủ – phản công vững chắc nhất để chống Pháo đầu."),
         (["thuận pháo", "thuan phao", "nghịch pháo", "nghich phao"],
          "**Thuận pháo** là khi Đỏ đi Pháo đầu, Đen cũng đóng Pháo đầu cùng phía (cùng cánh). Đây là thế trận đối công xô xát rất mạnh, bên nào ra Xe nhanh hơn và kiểm soát trục dọc tốt hơn sẽ chiếm ưu. **Nghịch pháo** là đóng Pháo đầu khác phía, biến hóa phức tạp hơn."),
         (["tiên nhân chỉ lộ", "tien nhan chi lo"],
-         "**Tiên nhân chỉ lộ** (`B3.1` hoặc `B7.1`) là đẩy Tốt 3 hoặc Tốt 7 lên 1 bước ngay nước đầu. Đây là nước thăm dò cực kỳ linh hoạt: vừa mở đường cho Mã/Pháo, vừa đợi đối phương lộ ý đồ trước khi quyết định công hay thủ."),
+         "**Tiên nhân chỉ lộ** (`P3+1` hoặc `P7+1`) là đẩy Tốt 3 hoặc Tốt 7 lên 1 bước ngay nước đầu. Đây là nước thăm dò cực kỳ linh hoạt: vừa mở đường cho Mã/Pháo, vừa đợi đối phương lộ ý đồ trước khi quyết định công hay thủ."),
         (["phản cung mã", "phan cung ma"],
          "**Phản cung mã** là thế phòng thủ kín kẽ: một Mã lên giữ Tốt đầu, một Pháo bình vào sườn (lộ 4 hoặc 6) nấp sau Mã, Mã còn lại lên tạo thành vòng cung che chở. Rất hợp để rình phản công khi đối phương ham đánh."),
         (["trùng pháo", "trung phao", "pháo lồng", "phao long"],

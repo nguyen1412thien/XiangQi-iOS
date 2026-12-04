@@ -898,16 +898,28 @@ private final class XiangqiSearch {
         return Move(fromR: from / 9, fromC: from % 9, toR: to / 9, toC: to % 9)
     }
 
+    private func legacyBookNotation(_ notation: String) -> String {
+        let chars = Array(notation)
+        guard chars.count == 4,
+              let oldPiece = ["K": "G", "A": "S", "E": "T", "H": "M", "R": "X", "C": "P", "P": "B"][String(chars[0])],
+              let oldDirection = ["=": "-", "+": ".", "-": "/"][String(chars[2])] else {
+            return notation
+        }
+        return "\(oldPiece)\(chars[1])\(oldDirection)\(chars[3])"
+    }
+
     private func pickOpeningBookMove(_ board: [[Piece?]], side: Side, historyNotations: [String], useExpanded: Bool) -> Move? {
         guard historyNotations.count < 6 else { return nil }
-        let key = historyNotations.joined(separator: " ")
+        let key = historyNotations.map(legacyBookNotation).joined(separator: " ")
         var candidates = openingBook[key] ?? []
         if useExpanded, let exp = expandedBook[key] {
             candidates.append(contentsOf: exp)
         }
         guard !candidates.isEmpty else { return nil }
         let legal = XiangqiEngine.getLegalMoves(board, side: side)
-        let matching = legal.filter { candidates.contains(XiangqiEngine.toNotation(boardBefore: board, move: $0)) }
+        let matching = legal.filter {
+            candidates.contains(legacyBookNotation(XiangqiEngine.toNotation(boardBefore: board, move: $0)))
+        }
         return matching.randomElement()
     }
 
@@ -1078,8 +1090,8 @@ private final class XiangqiSearch {
         guard !moves.isEmpty else { return (0, nil) }
 
         if historyNotations.count <= 3 {
-            let key = historyNotations.joined(separator: " ")
-            let actualNote = XiangqiEngine.toNotation(boardBefore: boardBefore, move: actualMove)
+            let key = historyNotations.map(legacyBookNotation).joined(separator: " ")
+            let actualNote = legacyBookNotation(XiangqiEngine.toNotation(boardBefore: boardBefore, move: actualMove))
             if let book = openingBook[key], book.contains(actualNote) {
                 return (0, actualMove)
             }

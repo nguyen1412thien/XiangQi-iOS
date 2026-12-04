@@ -290,18 +290,12 @@ struct ContentView: View {
 
     @ViewBuilder
     private var aiStats: some View {
-        if vm.mode == .ai {
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                Label("\(vm.playerElo)", systemImage: "trophy")
-                    .accessibilityLabel("Elo \(vm.playerElo)")
-                if vm.winStreak >= 2 {
-                    Label("\(vm.winStreak)", systemImage: "bolt.fill")
-                        .accessibilityLabel("Chuỗi \(vm.winStreak) trận thắng")
-                }
-            }
-            .font(.caption.monospacedDigit().weight(.semibold))
-            .padding(.horizontal, 4)
+        if vm.mode == .ai && vm.winStreak >= 2 {
+            Label("\(vm.winStreak)", systemImage: "bolt.fill")
+                .accessibilityLabel("Chuỗi \(vm.winStreak) trận thắng")
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, 4)
         }
     }
 
@@ -552,12 +546,6 @@ struct ContentView: View {
             Text(vm.gameOverReason)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-
-            if let delta = vm.lastEloDelta {
-                Text("Elo: \(vm.playerElo) (\(delta >= 0 ? "+\(delta)" : "\(delta)"))")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(delta >= 0 ? .green : .red)
-            }
 
             let actions = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             actions {

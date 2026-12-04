@@ -69,15 +69,15 @@ struct Piece: Equatable, Hashable, Codable, Sendable {
         }
     }
 
-    var vietnameseAbbr: String {
+    var wxfAbbr: String {
         switch type {
-        case .king: return "G"
-        case .advisor: return "S"
-        case .elephant: return "T"
-        case .horse: return "M"
-        case .rook: return "X"
-        case .cannon: return "P"
-        case .pawn: return "B"
+        case .king: return "K"
+        case .advisor: return "A"
+        case .elephant: return "E"
+        case .horse: return "H"
+        case .rook: return "R"
+        case .cannon: return "C"
+        case .pawn: return "P"
         }
     }
 

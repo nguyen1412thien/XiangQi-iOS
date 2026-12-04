@@ -233,37 +233,111 @@ enum XiangqiEngine {
         side == .red ? (9 - c) : (c + 1)
     }
 
-    static func toNotation(boardBefore: [[Piece?]], move: Move, redFileOrder: Bool = false) -> String {
+    static func toNotation(boardBefore: [[Piece?]], move: Move) -> String {
         guard let piece = boardBefore[move.fromR][move.fromC] else { return "" }
         let side = piece.side
-        let fromCol = redFileOrder ? move.fromC + 1 : colToNumber(move.fromC, side: side)
-        let toCol = redFileOrder ? move.toC + 1 : colToNumber(move.toC, side: side)
+        let fromCol = colToNumber(move.fromC, side: side)
+        let toCol = colToNumber(move.toC, side: side)
 
-        var prefix = "\(piece.vietnameseAbbr)\(fromCol)"
-        if [.rook, .horse, .cannon, .pawn].contains(piece.type) {
+        var prefix = "\(piece.wxfAbbr)\(fromCol)"
+        if piece.type != .king {
             var sameColRows: [Int] = []
             for r in 0..<rows {
                 if boardBefore[r][move.fromC] == piece {
                     sameColRows.append(r)
                 }
             }
-            if sameColRows.count == 2 {
-                let isFirst = side == .red
-                    ? (move.fromR == sameColRows.min())
-                    : (move.fromR == sameColRows.max())
-                prefix = "\(piece.vietnameseAbbr)\(isFirst ? "t" : "s")"
+            if sameColRows.count > 1 {
+                sameColRows.sort { side == .red ? $0 < $1 : $0 > $1 }
+                guard let index = sameColRows.firstIndex(of: move.fromR) else { return "" }
+                let marker = index == 0 ? "+" : (index == sameColRows.count - 1 ? "-" : "=")
+                prefix = "\(marker)\(piece.wxfAbbr)"
             }
         }
 
         if move.fromR == move.toR {
-            return "\(prefix)-\(toCol)"
+            return "\(prefix)=\(toCol)"
         }
 
         let advancing = side == .red ? (move.toR < move.fromR) : (move.toR > move.fromR)
-        let op = advancing ? "." : "/"
+        let op = advancing ? "+" : "-"
         let straightPiece = [.rook, .cannon, .king, .pawn].contains(piece.type)
         let target = straightPiece ? abs(move.toR - move.fromR) : toCol
         return "\(prefix)\(op)\(target)"
+    }
+
+    enum RepetitionOutcome {
+        case perpetualOffender(Side)
+        case draw
+    }
+
+    static func repetitionOutcome(history: [MoveRecord]) -> RepetitionOutcome? {
+        guard history.count >= 4, let initialBoard = history.first?.boardBefore else { return nil }
+
+        func key(_ board: [[Piece?]], turn: Side) -> String {
+            turn.rawValue + "|" + board.map { row in
+                row.map { $0?.code ?? "." }.joined()
+            }.joined(separator: "/")
+        }
+
+        var nextIdentity = 0
+        var identities: [[String?]] = initialBoard.map { row in
+            row.map { piece in
+                guard piece != nil else { return nil }
+                defer { nextIdentity += 1 }
+                return "p\(nextIdentity)"
+            }
+        }
+        var identityBoards = [identities]
+        var positionKeys = [key(initialBoard, turn: .red)]
+
+        for record in history {
+            let nextBoard = applyMove(record.boardBefore, move: record.move)
+            positionKeys.append(key(nextBoard, turn: record.side.opposite))
+            var nextIdentities = identities
+            nextIdentities[record.move.toR][record.move.toC] = nextIdentities[record.move.fromR][record.move.fromC]
+            nextIdentities[record.move.fromR][record.move.fromC] = nil
+            identities = nextIdentities
+            identityBoards.append(identities)
+        }
+
+        let currentKey = positionKeys[positionKeys.count - 1]
+        let occurrences = positionKeys.indices.filter { positionKeys[$0] == currentKey }
+        guard occurrences.count >= 3 else { return nil }
+        let cycleStart = occurrences[occurrences.count - 3]
+        let cycleEnd = occurrences[occurrences.count - 1]
+        var offenders: [Side] = []
+
+        for side in [Side.red, .black] {
+            var moves: [(isCheck: Bool, targets: Set<String>)] = []
+            for index in cycleStart..<cycleEnd where history[index].side == side {
+                let record = history[index]
+                let nextBoard = applyMove(record.boardBefore, move: record.move)
+                var targets = Set<String>()
+                for candidate in getLegalMoves(nextBoard, side: side) {
+                    guard let target = nextBoard[candidate.toR][candidate.toC],
+                          target.side != side,
+                          let identity = identityBoards[index + 1][candidate.toR][candidate.toC] else {
+                        continue
+                    }
+                    targets.insert(identity)
+                }
+                moves.append((record.isCheck, targets))
+            }
+
+            guard !moves.isEmpty else { continue }
+            if moves.allSatisfy(\.isCheck) {
+                offenders.append(side)
+                continue
+            }
+            let commonTargets = moves.dropFirst().reduce(moves[0].targets) { $0.intersection($1.targets) }
+            if !commonTargets.isEmpty { offenders.append(side) }
+        }
+
+        if offenders.count == 1, let offender = offenders.first {
+            return .perpetualOffender(offender)
+        }
+        return .draw
     }
 
     static func toFEN(_ board: [[Piece?]], turn: Side) -> String {
@@ -302,17 +376,17 @@ enum XiangqiEngine {
         let m1 = history[0].notation
         let m2 = history.count > 1 ? history[1].notation : ""
 
-        if m1 == "P2-5" || m1 == "P8-5" {
-            if m2 == "M8.7" || m2 == "M2.3" { return "Pháo đầu đối Bình phong mã" }
+        if m1 == "C2=5" || m1 == "C8=5" {
+            if m2 == "H8+7" || m2 == "H2+3" { return "Pháo đầu đối Bình phong mã" }
             if m2 == m1 { return "Thuận pháo (đối công mạnh)" }
-            if (m1 == "P2-5" && m2 == "P8-5") || (m1 == "P8-5" && m2 == "P2-5") {
+            if (m1 == "C2=5" && m2 == "C8=5") || (m1 == "C8=5" && m2 == "C2=5") {
                 return "Nghịch pháo"
             }
             return "Pháo đầu"
         }
-        if m1 == "B3.1" || m1 == "B7.1" { return "Tiên nhân chỉ lộ" }
-        if m1 == "T3.5" || m1 == "T7.5" { return "Phi tượng cuộc" }
-        if m1 == "M2.3" || m1 == "M8.7" { return "Khởi mã cuộc" }
+        if m1 == "P3+1" || m1 == "P7+1" { return "Tiên nhân chỉ lộ" }
+        if m1 == "E3+5" || m1 == "E7+5" { return "Phi tượng cuộc" }
+        if m1 == "H2+3" || m1 == "H8+7" { return "Khởi mã cuộc" }
         return "Khai cuộc tự do"
     }
 }

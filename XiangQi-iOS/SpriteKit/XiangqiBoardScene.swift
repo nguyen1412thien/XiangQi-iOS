@@ -30,6 +30,7 @@ final class XiangqiBoardScene: SKScene {
     private var pieceNodes: [BoardSquare: PieceNode] = [:]
     private var movingPiece: PieceNode?
     private var capturedPiece: PieceNode?
+    private var checkAura: SKShapeNode?
 
     private final class PieceNode: SKNode {
         let face = SKNode()
@@ -497,10 +498,11 @@ final class XiangqiBoardScene: SKScene {
         let numberFont = UIFont.boldSystemFont(ofSize: cellSize * 0.24)
         for column in 0..<XiangqiEngine.cols {
             let x = grid.minX + CGFloat(column) * cellSize
-            let number = isFlipped ? XiangqiEngine.cols - column : column + 1
-            label(String(number), at: CGPoint(x: x, y: grid.maxY + cellSize * 0.53),
+            let topNumber = column + 1
+            let bottomNumber = XiangqiEngine.cols - column
+            label(String(topNumber), at: CGPoint(x: x, y: grid.maxY + cellSize * 0.53),
                   font: numberFont, color: coordinateInk, outline: coordinateShadow)
-            label(String(number), at: CGPoint(x: x, y: grid.minY - cellSize * 0.53),
+            label(String(bottomNumber), at: CGPoint(x: x, y: grid.minY - cellSize * 0.53),
                   font: numberFont, color: coordinateInk, outline: coordinateShadow)
         }
     }
@@ -537,7 +539,7 @@ final class XiangqiBoardScene: SKScene {
                                        y: -cellSize * (0.065 + 0.11 * elevation))
         node.shadow.size = CGSize(width: cellSize * (0.99 + 0.20 * elevation),
                                   height: cellSize * (0.93 + 0.06 * elevation))
-        let restingShadowAlpha: CGFloat = currentTheme == .paperMap ? 0.46 : 0.37
+        let restingShadowAlpha: CGFloat = currentTheme == .paperMap || currentTheme == .pixel ? 0.46 : 0.37
         node.shadow.alpha = restingShadowAlpha + 0.13 * elevation
     }
 
@@ -704,13 +706,13 @@ final class XiangqiBoardScene: SKScene {
 
             let texName: String
             let rimColor: UIColor
-            let baseColor: UIColor?
+            let baseColor: UIColor
             let txtColor: UIColor
             if currentTheme == .pixel {
                 texName = isRed ? "pixel-piece-red" : "pixel-piece-blue"
-                baseColor = nil
-                rimColor = isRed ? UIColor(red: 0.42, green: 0.14, blue: 0.11, alpha: 1) : UIColor(red: 0.12, green: 0.22, blue: 0.35, alpha: 1)
-                txtColor = isRed ? UIColor(red: 0.56, green: 0.11, blue: 0.11, alpha: 1) : UIColor(red: 0.08, green: 0.16, blue: 0.28, alpha: 1)
+                baseColor = boardColor(isRed ? 0x26221b : 0x0f172a)
+                rimColor = boardColor(isRed ? 0x3f382e : 0x1e293b)
+                txtColor = boardColor(isRed ? 0x991b1b : 0x0f172a)
             } else {
                 texName = isRed ? "map-piece-red" : "map-piece-blue"
                 rimColor = boardColor(isRed ? 0x6b241c : 0x213840)
@@ -721,6 +723,8 @@ final class XiangqiBoardScene: SKScene {
             if let tex = texturedDiscTexture(named: texName, rimColor: rimColor, baseColor: baseColor) {
                 let disc = SKSpriteNode(texture: tex)
                 disc.size = CGSize(width: radius * 2.12, height: radius * 2.12)
+                // Center the face on the square while the base extends below it.
+                disc.position.y = -disc.size.height * 3 / 128
                 container.addChild(disc)
             }
 
@@ -743,7 +747,7 @@ final class XiangqiBoardScene: SKScene {
         return node
     }
 
-    private func texturedDiscTexture(named name: String, rimColor: UIColor, baseColor: UIColor?) -> SKTexture? {
+    private func texturedDiscTexture(named name: String, rimColor: UIColor, baseColor: UIColor) -> SKTexture? {
         if let cached = texturedDiscs[name] { return cached }
         guard let source = AssetLoader.uiImage(named: name, ext: "jpg", subdirectory: "Assets") else { return nil }
         let size = CGSize(width: 128, height: 128)
@@ -751,21 +755,18 @@ final class XiangqiBoardScene: SKScene {
             let ctx = renderer.cgContext
             let inset: CGFloat = 4
             let diameter = size.width - inset * 2
-            let circleRect = CGRect(x: inset, y: baseColor == nil ? inset : 1, width: diameter, height: diameter)
-            if let baseColor {
-                ctx.setFillColor(baseColor.cgColor)
-                ctx.fillEllipse(in: circleRect.offsetBy(dx: 0, dy: 7))
-            }
-            ctx.saveGState()
-            ctx.addEllipse(in: circleRect)
+            let circleRect = CGRect(x: inset, y: 1, width: diameter, height: diameter)
+            ctx.setFillColor(baseColor.cgColor)
+            ctx.fillEllipse(in: circleRect.offsetBy(dx: 0, dy: 7))
+            // The artwork overlaps the solid rim, which overlaps the base.
+            ctx.setFillColor(rimColor.cgColor)
+            ctx.fillEllipse(in: circleRect)
+            let artwork = circleRect.insetBy(dx: 4, dy: 4)
+            ctx.addEllipse(in: artwork)
             ctx.clip()
             ctx.interpolationQuality = .none
-            source.draw(in: CGRect(x: -16, y: -16, width: size.width + 32, height: size.height + 32))
-            ctx.restoreGState()
-
-            ctx.setStrokeColor(rimColor.cgColor)
-            ctx.setLineWidth(4.5)
-            ctx.strokeEllipse(in: circleRect.insetBy(dx: 1.5, dy: 1.5))
+            let zoom = artwork.width * 0.16
+            source.draw(in: artwork.insetBy(dx: -zoom, dy: -zoom))
         }
         let tex = SKTexture(image: image)
         texturedDiscs[name] = tex
@@ -980,6 +981,8 @@ final class XiangqiBoardScene: SKScene {
     private func rebuildHints() {
         hintsLayer.removeAllChildren()
         captureHintsLayer.removeAllChildren()
+        checkAura?.removeFromParent()
+        checkAura = nil
 
         updatePieceOutlines()
 
@@ -1019,19 +1022,24 @@ final class XiangqiBoardScene: SKScene {
         }
 
         if let checkSide = inCheckSide,
-           let kingSq = XiangqiEngine.findKing(currentBoard, side: checkSide) {
-            let aura = SKShapeNode(circleOfRadius: cellSize * 0.50)
+           let kingSq = XiangqiEngine.findKing(currentBoard, side: checkSide),
+           let king = pieceNodes[BoardSquare(r: kingSq.r, c: kingSq.c)] {
+            // Sit just outside the piece art. Parent to the face so the disc,
+            // glyph, and shadow cannot cover the blinking ring.
+            let radius = cellSize * (currentTheme == .nulltale ? 0.50 : 0.53)
+            let aura = pieceOutline(radius: radius)
             aura.strokeColor = UIColor.systemRed
-            aura.fillColor = UIColor.systemRed.withAlphaComponent(0.25)
-            aura.lineWidth = 3.0
-            aura.position = pointFor(r: kingSq.r, c: kingSq.c)
+            aura.fillColor = UIColor.systemRed.withAlphaComponent(0.22)
+            aura.lineWidth = cellSize * 0.07
+            aura.zPosition = 20
             if !reduceMotion {
                 aura.run(SKAction.repeatForever(SKAction.sequence([
                     SKAction.fadeAlpha(to: 0.35, duration: 0.35),
                     SKAction.fadeAlpha(to: 1.0, duration: 0.35)
                 ])))
             }
-            hintsLayer.addChild(aura)
+            king.face.addChild(aura)
+            checkAura = aura
         }
     }
 
@@ -1043,17 +1051,22 @@ final class XiangqiBoardScene: SKScene {
             let selected = square == selectedSquare && piece !== movingPiece
             guard selected || square == lastDestination else { continue }
 
-            let radius = cellSize * 0.45
-            let size = CGSize(width: radius * 2, height: radius * 2)
-            let outline = currentTheme == .nulltale
-                ? SKShapeNode(rectOf: size, cornerRadius: cellSize * 0.07)
-                : SKShapeNode(circleOfRadius: radius)
+            let outline = pieceOutline(radius: cellSize * 0.45)
             outline.strokeColor = boardColor(selected ? 0xf59e0b : currentTheme == .forest ? 0x60a5fa : 0x2563eb)
             outline.lineWidth = cellSize * (selected ? 0.065 : 0.055)
-            outline.zPosition = -0.3
+            let usesRaisedDisc = currentTheme == .pixel || currentTheme == .paperMap
+            outline.zPosition = usesRaisedDisc || square == lastDestination ? 0.5 : -0.3
             piece.face.addChild(outline)
             piece.outline = outline
         }
+    }
+
+    private func pieceOutline(radius: CGFloat) -> SKShapeNode {
+        if currentTheme == .nulltale {
+            let size = CGSize(width: radius * 2, height: radius * 2)
+            return SKShapeNode(rectOf: size, cornerRadius: cellSize * 0.07)
+        }
+        return SKShapeNode(circleOfRadius: radius)
     }
 
     private func rebuildMoveTrail() {

@@ -30,9 +30,6 @@ final class GameViewModel {
     var geminiApiKey: String {
         didSet { UserDefaults.standard.set(geminiApiKey, forKey: "xiangqi_gemini_key") }
     }
-    var playerElo: Int {
-        didSet { UserDefaults.standard.set(playerElo, forKey: "xiangqi_player_elo") }
-    }
     var winStreak: Int {
         didSet { UserDefaults.standard.set(winStreak, forKey: "xiangqi_win_streak") }
     }
@@ -47,7 +44,6 @@ final class GameViewModel {
     var winner: Side? = nil
     var gameOverReason: String = ""
     var isAIThinking: Bool = false
-    var lastEloDelta: Int? = nil
 
     // Selection & Highlights
     var selectedSquare: BoardSquare? = nil
@@ -190,8 +186,6 @@ final class GameViewModel {
 
         self.geminiApiKey = UserDefaults.standard.string(forKey: "xiangqi_gemini_key") ?? ""
 
-        let elo = UserDefaults.standard.integer(forKey: "xiangqi_player_elo")
-        self.playerElo = elo > 0 ? elo : 1200
         self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
 
         SoundManager.shared.isEnabled = soundPref
@@ -223,7 +217,6 @@ final class GameViewModel {
         coachHighlightMove = nil
         inCheckSide = nil
         replayIndex = nil
-        lastEloDelta = nil
 
         if self.mode == .ai {
             switch sidePreference {
@@ -318,6 +311,13 @@ final class GameViewModel {
         // Check mate / stalemate
         if !XiangqiEngine.hasLegalMove(nextBoard, side: oppSide) {
             finishGame(winner: movingSide, reason: oppInCheck ? "Chiếu bí" : "Hết nước đi")
+        } else if let repetition = XiangqiEngine.repetitionOutcome(history: history) {
+            switch repetition {
+            case .perpetualOffender(let offender):
+                finishGame(winner: offender.opposite, reason: "Lặp chiếu/đuổi liên tục")
+            case .draw:
+                finishGame(winner: nil, reason: "Hòa do lặp thế cờ")
+            }
         }
 
         if mode == .ai && !gameOver && !isRemoteOrAI {
@@ -431,12 +431,6 @@ final class GameViewModel {
         SoundManager.shared.playGameOver(win: didWin)
 
         if mode == .ai, let winner {
-            let botElo = 800 + (aiLevel - 1) * 150
-            let expected = 1.0 / (1.0 + pow(10.0, Double(botElo - playerElo) / 400.0))
-            let actual = winner == playerSide ? 1.0 : 0.0
-            let delta = Int((32.0 * (actual - expected)).rounded())
-            playerElo = max(400, playerElo + delta)
-            lastEloDelta = delta
             if winner == playerSide {
                 winStreak += 1
             } else {
@@ -602,17 +596,35 @@ final class GameViewModel {
         playerSide = save.playerSide
         turn = save.turn
         board = save.board
-        history = save.history
+        history = save.history.map { item in
+            MoveRecord(
+                id: item.id,
+                move: item.move,
+                side: item.side,
+                notation: XiangqiEngine.toNotation(boardBefore: item.boardBefore, move: item.move),
+                captured: item.captured,
+                boardBefore: item.boardBefore,
+                boardAfter: item.boardAfter,
+                isCheck: item.isCheck
+            )
+        }
         lastMove = save.history.last?.move
         inCheckSide = XiangqiEngine.isInCheck(board, side: turn) ? turn : nil
         gameOver = XiangqiEngine.getLegalMoves(board, side: turn).isEmpty
         winner = gameOver ? turn.opposite : nil
-        gameOverReason = gameOver ? "Chiếu bí" : ""
+        gameOverReason = gameOver ? (inCheckSide == nil ? "Hết nước đi" : "Chiếu bí") : ""
+        if !gameOver, let repetition = XiangqiEngine.repetitionOutcome(history: history) {
+            switch repetition {
+            case .perpetualOffender(let offender):
+                finishGame(winner: offender.opposite, reason: "Lặp chiếu/đuổi liên tục")
+            case .draw:
+                finishGame(winner: nil, reason: "Hòa do lặp thế cờ")
+            }
+        }
         replayIndex = nil
         selectedSquare = nil
         legalMovesForSelected = []
         coachHighlightMove = nil
-        lastEloDelta = nil
         isAIThinking = false
 
         if mode == .ai && !gameOver && turn != playerSide {
@@ -650,6 +662,7 @@ final class GameViewModel {
                 let room = try? await pvpService.fetchRoom(roomId: roomId)
                 guard !Task.isCancelled, gameSession == session else { return }
                 if let room { applyPvpRoomState(room) }
+                guard gameSession == session else { return }
                 let confirmed = history.indices.contains(moveIndex)
                     && history[moveIndex].side == playerSide
                     && history[moveIndex].move == move
@@ -911,7 +924,23 @@ final class GameViewModel {
 
         if room.status == "finished" && !gameOver {
             let winSide = room.winner.flatMap { Side(rawValue: $0) }
-            finishGame(winner: winSide, reason: room.endReason ?? room.reason ?? "Kết thúc")
+            let reason: String
+            let endReason = room.endReason ?? room.reason ?? ""
+            switch endReason {
+            case "perpetual":
+                reason = "Lặp chiếu/đuổi liên tục"
+            case "draw_repetition":
+                reason = "Hòa do lặp thế cờ"
+            case "checkmate":
+                reason = "Chiếu bí"
+            case "stalemate":
+                reason = "Hết nước đi"
+            case "resign":
+                reason = "Đầu hàng"
+            default:
+                reason = endReason.isEmpty ? "Kết thúc" : endReason
+            }
+            finishGame(winner: winSide, reason: reason)
         }
 
         startPvpClockTickerIfNeeded()

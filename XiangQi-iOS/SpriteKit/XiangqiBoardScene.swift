@@ -1034,37 +1034,11 @@ final class XiangqiBoardScene: SKScene {
     private func drawMoveTrail(_ move: Move, side: Side) {
         let origin = pointFor(r: move.fromR, c: move.fromC)
         let target = pointFor(r: move.toR, c: move.toC)
-        let dx = target.x - origin.x
-        let dy = target.y - origin.y
-        let distance = hypot(dx, dy)
-        guard distance > 0 else { return }
+        guard origin != target else { return }
 
         let unit = cellSize / 60
-        let count = max(3, min(9, Int((distance / (36 * unit)).rounded())))
-        let fromColumn = isFlipped ? 8 - move.fromC : move.fromC
-        let fromRow = isFlipped ? 9 - move.fromR : move.fromR
-        let toColumn = isFlipped ? 8 - move.toC : move.toC
-        let seed = CGFloat(30 + fromColumn * 60) * 12.9898
-            + CGFloat(30 + fromRow * 60) * 78.233
-            + CGFloat(30 + toColumn * 60) * 37.719
-        var points = [origin]
-        for index in 1..<count {
-            let t = CGFloat(index) / CGFloat(count)
-            let wave = (1.2 + 2 * abs(sin(seed + CGFloat(index) * 43.17))) * unit
-            let offset = index.isMultiple(of: 2) ? wave : -wave
-            points.append(CGPoint(x: origin.x + dx * t + dy / distance * offset,
-                                  y: origin.y + dy * t - dx / distance * offset))
-        }
-        points.append(target)
-
         let path = CGMutablePath()
         path.move(to: origin)
-        for index in 1..<count {
-            let control = points[index]
-            let next = points[index + 1]
-            let midpoint = CGPoint(x: (control.x + next.x) / 2, y: (control.y + next.y) / 2)
-            path.addQuadCurve(to: midpoint, control: control)
-        }
         path.addLine(to: target)
         let color: UInt32
         let outline: UInt32?

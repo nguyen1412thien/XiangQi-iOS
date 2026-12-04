@@ -22,20 +22,6 @@ struct SettingsSheet: View {
                     }
                 }
 
-                Section("Đánh với máy (AI)") {
-                    Picker("Cấp độ AI", selection: $vm.aiLevel) {
-                        ForEach(1...10, id: \.self) { lvl in
-                            Text(AILevelInfo.title(for: lvl)).tag(lvl)
-                        }
-                    }
-
-                    Picker("Phe của bạn", selection: $vm.sidePreference) {
-                        ForEach(SidePreference.allCases) { pref in
-                            Text(pref.title).tag(pref)
-                        }
-                    }
-                }
-
                 Section("Âm thanh & Trợ lý") {
                     Toggle("Âm thanh & Rung", isOn: $vm.isSoundEnabled)
 

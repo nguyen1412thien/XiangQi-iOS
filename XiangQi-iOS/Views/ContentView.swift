@@ -4,20 +4,16 @@ struct ContentView: View {
     @Environment(GameViewModel.self) private var vm
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var inGame = false
     @State private var sheet: Panel?
-    @State private var closeHistoryToLive = false
-    @State private var afterMenu: MenuAction?
     @State private var confirmation: Confirmation?
+    @State private var showsRematchChoices = false
 
     private enum Panel: String, Identifiable {
-        case settings, coach, moves, saves, lobby, menu
+        case settings, aiSetup, coach, moves, saves, lobby
         var id: Self { self }
-    }
-
-    private enum MenuAction {
-        case newGame, settings, mainMenu, saves, lobby
     }
 
     private enum Confirmation: String, Identifiable {
@@ -59,13 +55,10 @@ struct ContentView: View {
     var body: some View {
         Group {
             if inGame {
-                NavigationStack {
-                    gameScreen
-                        .toolbar(.hidden, for: .navigationBar)
-                        .toolbar {
-                            gameToolbar
-                        }
-                }
+                gameScreen
+                    .safeAreaInset(edge: .bottom, spacing: 8) {
+                        gameToolbar
+                    }
             } else {
                 mainMenu
             }
@@ -88,22 +81,36 @@ struct ContentView: View {
             }
         }
         .tint(accent)
-        .sheet(item: $sheet, onDismiss: handleSheetDismissal) { panel in
+        .task(id: scenePhase) {
+            if scenePhase == .active { await vm.resumePvpRoom() }
+        }
+        .onChange(of: vm.pvpRoom?.gameId) { showsRematchChoices = false }
+        .onChange(of: vm.visibleRematchOffer?.id) { showsRematchChoices = false }
+        .sheet(item: $sheet) { panel in
             switch panel {
             case .settings:
                 SettingsSheet()
+            case .aiSetup:
+                AISetupSheet(level: vm.aiLevel, side: vm.sidePreference) { level, side in
+                    vm.aiLevel = level
+                    vm.sidePreference = side
+                    vm.startNewGame(mode: .ai)
+                    inGame = true
+                    sheet = nil
+                }
             case .coach:
                 CoachChatSheet()
-                    .onAppear { vm.unreadChatCount = 0 }
-                    .onDisappear { vm.unreadChatCount = 0 }
+                    .onAppear {
+                        vm.isChatOpen = true
+                        vm.unreadChatCount = 0
+                    }
+                    .onDisappear { vm.isChatOpen = false }
             case .moves:
-                MoveHistorySheet { closeHistoryToLive = false }
+                MoveHistorySheet()
             case .saves:
                 SavedGamesSheet()
             case .lobby:
                 PvPLobbySheet(isReplacingGame: inGame) { inGame = true }
-            case .menu:
-                menuSheet
             }
         }
         .alert(
@@ -198,10 +205,11 @@ struct ContentView: View {
 
     private func modeButton(_ mode: GameMode, title: String, subtitle: String, icon: String) -> some View {
         Button {
-            if mode == .pvp {
-                sheet = .lobby
-            } else {
-                vm.startNewGame(mode: mode)
+            switch mode {
+            case .ai: sheet = .aiSetup
+            case .pvp: sheet = .lobby
+            case .local:
+                vm.startNewGame(mode: .local)
                 inGame = true
             }
         } label: {
@@ -315,11 +323,12 @@ struct ContentView: View {
         .clipped()
     }
 
-    @ViewBuilder
     private var replayControls: some View {
-        if vm.replayIndex != nil {
-            ReplayControls()
-        }
+        let isVisible = vm.replayIndex != nil
+        return ReplayControls()
+            .opacity(isVisible ? 1 : 0)
+            .allowsHitTesting(isVisible)
+            .accessibilityHidden(!isVisible)
     }
 
     // MARK: - Status Pill
@@ -331,9 +340,16 @@ struct ContentView: View {
                     .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 1))
                     .frame(width: 11, height: 11)
 
-                Text(vm.statusText)
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
+                ZStack(alignment: .leading) {
+                    Text(vm.statusText)
+                        .opacity(vm.replayIndex == nil ? 1 : 0)
+                        .accessibilityHidden(vm.replayIndex != nil)
+                    Text("Đang xem lại nước \(vm.replayIndex ?? vm.history.count)/\(vm.history.count)")
+                        .opacity(vm.replayIndex == nil ? 0 : 1)
+                        .accessibilityHidden(vm.replayIndex == nil)
+                }
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
 
                 if vm.isAIThinking {
                     ProgressView()
@@ -341,10 +357,21 @@ struct ContentView: View {
                 }
             }
 
-            if !vm.history.isEmpty {
-                Text(vm.openingName)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+            // Keep the board geometry stable when the opening name first appears.
+            Text(vm.openingName)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .opacity(vm.history.isEmpty ? 0 : 1)
+                .accessibilityHidden(vm.history.isEmpty)
+
+            if vm.mode == .pvp, let error = vm.pvpMoveError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            if vm.mode == .pvp, vm.gameOver, vm.replayIndex != nil {
+                rematchStatus
             }
 
             if vm.mode == .pvp, vm.pvpRoom != nil {
@@ -379,22 +406,28 @@ struct ContentView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var gameToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .bottomBar) {
-            toolbarButton("Biên bản", icon: "list.bullet.rectangle", badge: vm.history.count) {
-                closeHistoryToLive = true
-                sheet = .moves
+    private let toolbarHeight: CGFloat = 62
+
+    private var gameToolbar: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    toolbarButton("Biên bản", icon: "list.bullet.rectangle") {
+                        sheet = .moves
+                    }
+                    toolbarButton(vm.mode == .pvp ? "Chat" : "Cố vấn", icon: vm.mode == .pvp ? "bubble.left.and.bubble.right" : "lightbulb",
+                                  badge: vm.unreadChatCount) { sheet = .coach }
+                        .accessibilityHint(vm.mode == .pvp ? Text("Mở chat PvP") : Text("Mở cố vấn"))
+                    toolbarButton("Đầu hàng", icon: "flag.fill", foreground: accent) { confirmation = .resign }
+                        .disabled(vm.gameOver)
+                }
+                .padding(.horizontal, 4)
+                .glassEffect(.regular, in: .capsule)
+
+                matchMenu
             }
-            toolbarButton("Cố vấn", icon: vm.mode == .pvp ? "bubble.left.and.bubble.right" : "lightbulb",
-                          badge: vm.unreadChatCount) { sheet = .coach }
-                .accessibilityHint(vm.mode == .pvp ? Text("Mở chat PvP") : Text("Mở cố vấn"))
-            toolbarButton("Đầu hàng", icon: "flag.fill", foreground: accent) { confirmation = .resign }
-                .disabled(vm.gameOver)
-        }
-        ToolbarSpacer(.fixed, placement: .bottomBar)
-        ToolbarItem(placement: .bottomBar) {
-            toolbarButton("Menu", icon: "ellipsis") { sheet = .menu }
+            .frame(maxWidth: 440)
+            .padding(.horizontal, 20)
         }
     }
 
@@ -406,90 +439,52 @@ struct ContentView: View {
             toolbarLabel(icon: icon, title: title, badge: badge)
                 .foregroundStyle(foreground)
         }
+        .buttonStyle(.plain)
     }
 
-    private var menuSheet: some View {
-        NavigationStack {
-            List {
-                Section {
-                    menuRow("Ván mới", icon: "plus.circle", action: .newGame)
-                    menuRow("Cài đặt", icon: "gearshape", action: .settings)
-                    menuRow("Về menu chính", icon: "house", action: .mainMenu)
-                }
-                Section {
-                    menuRow("Lưu cờ", icon: "tray.and.arrow.down", action: .saves)
-                    if vm.mode == .pvp {
-                        menuRow("Phòng PvP", icon: "person.2", action: .lobby)
-                    }
-                    Button {
-                        vm.isSoundEnabled.toggle()
-                    } label: {
-                        menuLabel(
-                            vm.isSoundEnabled ? "Tắt âm thanh và rung" : "Bật âm thanh và rung",
-                            icon: vm.isSoundEnabled ? "speaker.wave.2" : "speaker.slash"
-                        )
+    private var matchMenu: some View {
+        Menu {
+            Section {
+                Button("Ván mới", systemImage: "plus.circle", action: requestNewGame)
+                    .disabled(vm.mode == .pvp && !vm.canOfferRematch)
+                Button("Cài đặt", systemImage: "gearshape") { sheet = .settings }
+                Button("Về menu chính", systemImage: "house") {
+                    if vm.gameOver {
+                        returnToMainMenu()
+                    } else {
+                        confirmation = .mainMenu
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .tint(.primary)
-            .navigationTitle("Menu")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Đóng", systemImage: "xmark") { sheet = nil }
-                        .labelStyle(.iconOnly)
+            Section {
+                Button("Lưu cờ", systemImage: "tray.and.arrow.down") { sheet = .saves }
+                if vm.mode == .pvp {
+                    Button("Phòng PvP", systemImage: "person.2") { sheet = .lobby }
+                }
+                Button(
+                    vm.isSoundEnabled ? "Tắt âm thanh và rung" : "Bật âm thanh và rung",
+                    systemImage: vm.isSoundEnabled ? "speaker.wave.2" : "speaker.slash"
+                ) {
+                    vm.isSoundEnabled.toggle()
                 }
             }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
-
-    private func menuRow(_ title: String, icon: String, action: MenuAction) -> some View {
-        Button {
-            afterMenu = action
-            sheet = nil
         } label: {
-            menuLabel(title, icon: icon)
+            Image(systemName: "ellipsis")
+                .font(.title3.weight(.semibold))
+                .frame(width: toolbarHeight, height: toolbarHeight)
+                .contentShape(.circle)
         }
-    }
-
-    private func menuLabel(_ title: String, icon: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .frame(width: 26)
-                .accessibilityHidden(true)
-            Text(title)
-        }
-    }
-
-    private func handleSheetDismissal() {
-        if closeHistoryToLive {
-            closeHistoryToLive = false
-            if vm.replayIndex != nil || vm.isAutoReplaying {
-                vm.jumpToReplay(nil)
-            }
-        }
-        guard let action = afterMenu else { return }
-        afterMenu = nil
-        switch action {
-        case .newGame: requestNewGame()
-        case .settings: sheet = .settings
-        case .mainMenu:
-            if vm.gameOver {
-                returnToMainMenu()
-            } else {
-                confirmation = .mainMenu
-            }
-        case .saves: sheet = .saves
-        case .lobby: sheet = .lobby
-        }
+        .foregroundStyle(.primary)
+        .accessibilityLabel("Menu")
+        .accessibilityIdentifier("match-menu")
+        .glassEffect(.regular.interactive(), in: .circle)
     }
 
     private func requestNewGame() {
         if vm.mode == .pvp {
-            sheet = .lobby
+            guard vm.canOfferRematch else { return }
+            vm.jumpToReplay(nil)
+            showsRematchChoices = true
         } else if vm.gameOver {
             vm.startNewGame()
         } else {
@@ -527,7 +522,8 @@ struct ContentView: View {
                 .minimumScaleFactor(0.75)
                 .multilineTextAlignment(.center)
         }
-        .frame(minWidth: 62, minHeight: 52)
+        .padding(.vertical, 7)
+        .frame(minWidth: 44, maxWidth: .infinity, minHeight: toolbarHeight)
         .contentShape(.rect)
         .accessibilityLabel(title)
         .accessibilityValue(badge > 0 ? "\(badge)" : "")
@@ -556,21 +552,86 @@ struct ContentView: View {
             let actions = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             actions {
                 Button("Xem lại") {
-                    vm.jumpToReplay(max(0, vm.history.count - 1))
+                    vm.jumpToReplay(0)
                 }
                 .buttonStyle(.bordered)
                 .disabled(vm.history.isEmpty)
 
-                Button("Ván mới") {
-                    requestNewGame()
+                if vm.mode != .pvp || (vm.visibleRematchOffer == nil && !showsRematchChoices) {
+                    Button("Ván mới", action: requestNewGame)
+                        .buttonStyle(.glassProminent)
+                        .disabled(vm.mode == .pvp && (!vm.canOfferRematch || vm.isSendingRematch))
                 }
-                .buttonStyle(.glassProminent)
+            }
+
+            if vm.mode == .pvp {
+                rematchStatus
+
+                if showsRematchChoices && vm.canOfferRematch {
+                    VStack(spacing: 8) {
+                        Button("Đánh lại") { vm.offerRematch(swapSides: false) }
+                            .buttonStyle(.glassProminent)
+                        Button("Đánh lại & đổi phe") { vm.offerRematch(swapSides: true) }
+                            .buttonStyle(.bordered)
+                    }
+                    .disabled(vm.isSendingRematch)
+                } else if vm.pvpRoom?.supportsRematch == false {
+                    Text("Máy chủ chưa hỗ trợ đánh lại trong phòng.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .multilineTextAlignment(.center)
         .padding(20)
         .xiangqiGlass(RoundedRectangle(cornerRadius: 24))
         .shadow(color: .black.opacity(0.4), radius: 20)
+    }
+
+    @ViewBuilder
+    private var rematchStatus: some View {
+        if let offer = vm.visibleRematchOffer {
+            VStack(spacing: 8) {
+                if vm.sentRematchOffer(offer) {
+                    Text(offer.swapSides ? "Đang chờ đối thủ đồng ý đổi phe…" : "Đang chờ đối thủ đồng ý đánh lại…")
+                        .font(.subheadline)
+                    Button("Hủy lời mời") { vm.cancelRematch(offer) }
+                        .buttonStyle(.bordered)
+                } else {
+                    Text(offer.swapSides ? "Đối thủ mời đánh lại và đổi phe." : "Đối thủ mời đánh lại, giữ nguyên phe.")
+                        .font(.subheadline)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { rematchResponseButtons(for: offer) }
+                        VStack { rematchResponseButtons(for: offer) }
+                    }
+                }
+            }
+            .disabled(vm.isSendingRematch)
+        }
+
+        if vm.isSendingRematch {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityLabel("Đang gửi yêu cầu đánh lại")
+        }
+
+        if let error = vm.pvpRematchError {
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(.red)
+        } else if let notice = vm.pvpRematchNotice {
+            Text(notice)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func rematchResponseButtons(for offer: PvPRematchOffer) -> some View {
+        Button("Đồng ý") { vm.respondToRematch(offer, accept: true) }
+            .buttonStyle(.glassProminent)
+        Button("Từ chối") { vm.respondToRematch(offer, accept: false) }
+            .buttonStyle(.bordered)
     }
 
     private func formatMs(_ ms: Int) -> String {
@@ -601,5 +662,45 @@ private struct XiangqiGlass<S: Shape>: ViewModifier {
         } else {
             content.glassEffect(.regular.interactive(interactive && !reduceMotion), in: shape)
         }
+    }
+}
+
+private struct AISetupSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State var level: Int
+    @State var side: SidePreference
+    let onStart: (Int, SidePreference) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Độ khó", selection: $level) {
+                    ForEach(1...10, id: \.self) { level in
+                        Text(AILevelInfo.title(for: level)).tag(level)
+                    }
+                }
+                Picker("Phe của bạn", selection: $side) {
+                    ForEach(SidePreference.allCases) { side in
+                        Text(side.title).tag(side)
+                    }
+                }
+                Button("Bắt đầu") { onStart(level, side) }
+                    .frame(maxWidth: .infinity)
+                    .fontWeight(.semibold)
+            }
+            .contentMargins(.top, 0, for: .scrollContent)
+            .navigationTitle("Chơi với máy")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: {
+                        Label("Đóng", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                    }
+                }
+            }
+        }
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(245), .large])
     }
 }

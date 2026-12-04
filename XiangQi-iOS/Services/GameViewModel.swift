@@ -70,6 +70,9 @@ final class GameViewModel {
     ]
     var isCoachTyping: Bool = false
     var unreadChatCount: Int = 0
+    var isChatOpen = false
+    var pvpChatError: String?
+    private(set) var pendingPvpChat: ChatMessage?
 
     // Saved Games
     var savedGames: [SavedGame] = []
@@ -83,8 +86,37 @@ final class GameViewModel {
     var pvpRedTimeMs: Int = 0
     var pvpBlackTimeMs: Int = 0
     var pvpMoveTimeLeftMs: Int? = nil
+    private var pvpMoveTask: Task<Void, Never>?
+    var pvpMoveError: String?
     private var pvpClockTask: Task<Void, Never>?
     private var pvpSeenChatIds: Set<String> = []
+
+    private var roomSession = UUID()
+    private var gameSession = UUID()
+    private var pvpSeat: PvPSeat?
+    private var handledRematchOffers: Set<String> = []
+    private var rematchRequestID: UUID?
+    var pvpRematchError: String?
+    private(set) var pvpRematchNotice: String?
+
+    var isSendingRematch: Bool { rematchRequestID != nil }
+
+    var canOfferRematch: Bool {
+        guard let room = pvpRoom else { return false }
+        return mode == .pvp && room.supportsRematch && pvpSeat != nil && pvpToken != nil
+            && room.status == "finished" && room.playersJoined == 2 && room.rematchOffer == nil
+    }
+
+    var visibleRematchOffer: PvPRematchOffer? {
+        guard let room = pvpRoom, room.supportsRematch, pvpSeat != nil, room.status == "finished",
+              let offer = room.rematchOffer, offer.gameId == room.gameId,
+              !handledRematchOffers.contains(offer.id) else { return nil }
+        return offer
+    }
+
+    func sentRematchOffer(_ offer: PvPRematchOffer) -> Bool {
+        pvpSeat == offer.fromSeat
+    }
 
     private var aiTask: Task<Void, Never>?
 
@@ -97,7 +129,7 @@ final class GameViewModel {
 
     var displayedBoard: [[Piece?]] {
         guard let idx = replayIndex else { return board }
-        if idx == 0 { return XiangqiEngine.createInitialBoard() }
+        if idx == 0 { return history.first?.boardBefore ?? board }
         let clamped = min(max(1, idx), history.count)
         return history[clamped - 1].boardAfter
     }
@@ -114,9 +146,6 @@ final class GameViewModel {
     }
 
     var statusText: String {
-        if let idx = replayIndex {
-            return "Đang xem lại nước \(idx)/\(history.count)"
-        }
         if gameOver {
             if let winner {
                 return "\(winner.displayName) thắng! (\(gameOverReason))"
@@ -168,7 +197,6 @@ final class GameViewModel {
         SoundManager.shared.isEnabled = soundPref
         SoundManager.shared.profile = visualTheme.soundProfile
         loadSavedGames()
-        startNewGame(mode: .ai)
     }
 
     // MARK: - Game Lifecycle
@@ -217,7 +245,7 @@ final class GameViewModel {
         case .ai: return !isAIThinking && turn == playerSide
         case .local: return true
         case .pvp:
-            guard let room = pvpRoom, room.status == "playing" else { return false }
+            guard let room = pvpRoom, room.status == "playing", pvpMoveTask == nil else { return false }
             return turn == playerSide
         }
     }
@@ -252,6 +280,10 @@ final class GameViewModel {
         let movingSide = turn
         let captured = boardBefore[move.toR][move.toC]
         let notation = XiangqiEngine.toNotation(boardBefore: boardBefore, move: move)
+        if mode == .pvp {
+            submitPvpMove(move, notation: notation)
+            return
+        }
         let nextBoard = XiangqiEngine.applyMove(boardBefore, move: move)
         let oppSide = movingSide.opposite
         let oppInCheck = XiangqiEngine.isInCheck(nextBoard, side: oppSide)
@@ -289,13 +321,7 @@ final class GameViewModel {
             finishGame(winner: movingSide, reason: oppInCheck ? "Chiếu bí" : "Hết nước đi")
         }
 
-        if mode == .pvp && !isRemoteOrAI, let rid = pvpRoomId, let tok = pvpToken {
-            Task {
-                if let updated = try? await pvpService.sendMove(roomId: rid, token: tok, move: move, notation: notation) {
-                    self.applyPvpRoomState(updated)
-                }
-            }
-        } else if mode == .ai && !gameOver && !isRemoteOrAI {
+        if mode == .ai && !gameOver && !isRemoteOrAI {
             // Evaluate move quality for coach reaction in background
             let prevNotes = history.dropLast().map(\.notation)
             let apiKey = geminiApiKey
@@ -369,10 +395,18 @@ final class GameViewModel {
 
     func resignGame() {
         guard !gameOver else { return }
-        if mode == .pvp, let rid = pvpRoomId, let tok = pvpToken {
+        if mode == .pvp {
+            guard let room = pvpRoom, let token = pvpToken else { return }
+            let session = gameSession
             Task {
-                if let room = try? await pvpService.resign(roomId: rid, token: tok) {
-                    self.applyPvpRoomState(room)
+                do {
+                    let updated = try await pvpService.resign(roomId: room.roomId, token: token, gameId: room.gameId)
+                    guard gameSession == session else { return }
+                    applyPvpRoomState(updated)
+                } catch {
+                    guard gameSession == session else { return }
+                    pvpMoveError = error.localizedDescription
+                    await refreshPvpRoom()
                 }
             }
             return
@@ -413,8 +447,7 @@ final class GameViewModel {
             return
         }
         if let idx {
-            let clamped = min(max(0, idx), history.count)
-            replayIndex = clamped == history.count ? nil : clamped
+            replayIndex = min(max(0, idx), history.count)
         } else {
             replayIndex = nil
         }
@@ -435,12 +468,10 @@ final class GameViewModel {
                 try? await Task.sleep(for: .milliseconds(850))
                 if Task.isCancelled { break }
                 let cur = replayIndex ?? 0
-                if cur + 1 >= history.count {
-                    replayIndex = nil
-                    isAutoReplaying = false
+                replayIndex = min(cur + 1, history.count)
+                if replayIndex == history.count {
+                    stopAutoReplay()
                     break
-                } else {
-                    replayIndex = cur + 1
                 }
             }
         }
@@ -455,7 +486,7 @@ final class GameViewModel {
     // MARK: - Coach & Chat
     func appendChat(sender: ChatMessage.Sender, text: String, suggestedMove: Move? = nil) {
         chatMessages.append(ChatMessage(sender: sender, text: text, suggestedMove: suggestedMove))
-        if sender != .user {
+        if sender != .user && !isChatOpen {
             unreadChatCount += 1
         }
     }
@@ -464,10 +495,29 @@ final class GameViewModel {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        if mode == .pvp, let rid = pvpRoomId, let tok = pvpToken {
+        if mode == .pvp {
+            guard let rid = pvpRoomId, let token = pvpToken, pendingPvpChat == nil else { return }
+            let text = String(trimmed.unicodeScalars.prefix(400)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = ChatMessage(sender: .user, text: text)
+            pendingPvpChat = message
+            pvpChatError = nil
+            chatMessages.append(message)
+            let session = gameSession
             Task {
-                if let room = try? await pvpService.sendChat(roomId: rid, token: tok, text: trimmed) {
-                    self.applyPvpRoomState(room)
+                do {
+                    let room = try await pvpService.sendChat(roomId: rid, token: token, text: message.text)
+                    guard gameSession == session else { return }
+                    applyPvpRoomState(room)
+                    if pendingPvpChat?.id == message.id {
+                        pendingPvpChat = nil
+                        chatMessages.removeAll { $0.id == message.id }
+                        pvpChatError = "Máy chủ chưa xác nhận tin nhắn."
+                    }
+                } catch {
+                    guard gameSession == session, pendingPvpChat?.id == message.id else { return }
+                    pendingPvpChat = nil
+                    chatMessages.removeAll { $0.id == message.id }
+                    pvpChatError = error.localizedDescription
                 }
             }
             return
@@ -576,28 +626,52 @@ final class GameViewModel {
     }
 
     // MARK: - PvP Room Handling
+    private func submitPvpMove(_ move: Move, notation: String) {
+        guard canHumanInteract(), let roomId = pvpRoomId, let token = pvpToken else { return }
+        pvpMoveError = nil
+        let moveIndex = history.count
+        let gameId = pvpRoom?.gameId
+        let session = gameSession
+        pvpMoveTask = Task {
+            defer {
+                if gameSession == session && !Task.isCancelled { pvpMoveTask = nil }
+            }
+            do {
+                let room = try await pvpService.sendMove(roomId: roomId, token: token, gameId: gameId, move: move, notation: notation)
+                guard !Task.isCancelled, gameSession == session else { return }
+                applyPvpRoomState(room)
+            } catch {
+                let room = try? await pvpService.fetchRoom(roomId: roomId)
+                guard !Task.isCancelled, gameSession == session else { return }
+                if let room { applyPvpRoomState(room) }
+                let confirmed = history.indices.contains(moveIndex)
+                    && history[moveIndex].side == playerSide
+                    && history[moveIndex].move == move
+                if !confirmed, pvpRoom?.status == "playing" {
+                    pvpMoveError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func resetPvpMoveRequest() {
+        pvpMoveTask?.cancel()
+        pvpMoveTask = nil
+        pvpMoveError = nil
+    }
+
     func createPvpRoom(hostSide: SidePreference, gameTimeSec: String, moveTimeoutSec: String) async {
         pvpError = nil
+        let session = roomSession
         do {
-            let resp = try await pvpService.createRoom(hostSide: hostSide, gameTimeSec: gameTimeSec, moveTimeoutSec: moveTimeoutSec)
-            guard resp.ok, let rid = resp.roomId, let tok = resp.playerToken, let sideStr = resp.side, let side = Side(rawValue: sideStr) else {
-                pvpError = resp.error ?? "Không tạo được phòng."
-                return
-            }
-            pvpRoomId = rid
-            pvpToken = tok
-            mode = .pvp
-            startNewGame(mode: .pvp)
-            playerSide = side
-            pvpSeenChatIds.removeAll()
-            chatMessages = [ChatMessage(sender: .system, text: "Đã tạo phòng **\(rid)**. Chia sẻ mã phòng cho bạn bè để bắt đầu!")]
-            if let room = resp.room {
-                applyPvpRoomState(room)
-            }
-            pvpService.connectStream(roomId: rid) { [weak self] updated in
-                self?.applyPvpRoomState(updated)
+            let response = try await pvpService.createRoom(hostSide: hostSide, gameTimeSec: gameTimeSec,
+                                                          moveTimeoutSec: moveTimeoutSec)
+            guard !Task.isCancelled, roomSession == session else { return }
+            if !enterPvpRoom(response, isHost: true) {
+                pvpError = response.error ?? "Không tạo được phòng."
             }
         } catch {
+            guard !Task.isCancelled, roomSession == session else { return }
             pvpError = "Lỗi kết nối server: \(error.localizedDescription)"
         }
     }
@@ -609,52 +683,196 @@ final class GameViewModel {
             pvpError = "Vui lòng nhập mã phòng."
             return false
         }
-        let savedTok = UserDefaults.standard.string(forKey: "xiangqi_pvp_token_\(rid)")
+        let session = roomSession
+        let savedToken = UserDefaults.standard.string(forKey: "xiangqi_pvp_token_\(rid)")
         do {
-            let resp = try await pvpService.joinRoom(roomId: rid, savedToken: savedTok)
-            guard resp.ok, let finalRid = resp.roomId, let tok = resp.playerToken, let sideStr = resp.side, let side = Side(rawValue: sideStr) else {
-                pvpError = resp.error ?? "Không thể vào phòng."
-                return false
-            }
-            UserDefaults.standard.set(tok, forKey: "xiangqi_pvp_token_\(finalRid)")
-            pvpRoomId = finalRid
-            pvpToken = tok
-            mode = .pvp
-            startNewGame(mode: .pvp)
-            playerSide = side
-            pvpSeenChatIds.removeAll()
-            chatMessages = [ChatMessage(sender: .system, text: "Đã vào phòng **\(finalRid)** (Phe **\(side.displayName)**).")]
-            if let room = resp.room {
-                applyPvpRoomState(room)
-            }
-            pvpService.connectStream(roomId: finalRid) { [weak self] updated in
-                self?.applyPvpRoomState(updated)
-            }
-            return true
+            let response = try await pvpService.joinRoom(roomId: rid, savedToken: savedToken)
+            guard !Task.isCancelled, roomSession == session else { return false }
+            if enterPvpRoom(response, isHost: false) { return true }
+            pvpError = response.error ?? "Không thể vào phòng."
         } catch {
+            guard !Task.isCancelled, roomSession == session else { return false }
             pvpError = "Lỗi kết nối server: \(error.localizedDescription)"
-            return false
+        }
+        return false
+    }
+
+    private func enterPvpRoom(_ response: PvPCreateResponse, isHost: Bool) -> Bool {
+        guard response.ok, let id = response.roomId, let token = response.playerToken,
+              let side = response.side.flatMap(Side.init(rawValue:)) else { return false }
+
+        leavePvpRoom()
+        UserDefaults.standard.set(token, forKey: "xiangqi_pvp_token_\(id)")
+        pvpRoomId = id
+        pvpToken = token
+        pvpSeat = response.role
+        if pvpSeat == nil {
+            if isHost || response.room?.hostSide == side { pvpSeat = .host }
+            else if response.room?.guestSide == side { pvpSeat = .guest }
+        }
+        startNewGame(mode: .pvp)
+        playerSide = side
+        chatMessages = [ChatMessage(sender: .system, text: isHost
+            ? "Đã tạo phòng **\(id)**. Chia sẻ mã phòng cho bạn bè để bắt đầu!"
+            : "Đã vào phòng **\(id)** (Phe **\(side.displayName)**).")]
+        if let room = response.room { applyPvpRoomState(room) }
+        connectPvpRoom()
+        return true
+    }
+
+    private func connectPvpRoom() {
+        guard mode == .pvp, let id = pvpRoomId else { return }
+        let session = roomSession
+        pvpService.connectStream(roomId: id) { [weak self] room in
+            guard let self, self.roomSession == session else { return }
+            self.applyPvpRoomState(room)
         }
     }
 
+    func resumePvpRoom() async {
+        guard mode == .pvp, pvpRoomId != nil else { return }
+        connectPvpRoom()
+        await refreshPvpRoom()
+    }
+
+    private func refreshPvpRoom() async {
+        guard mode == .pvp, let id = pvpRoomId else { return }
+        let session = roomSession
+        guard let room = try? await pvpService.fetchRoom(roomId: id),
+              !Task.isCancelled, roomSession == session else { return }
+        applyPvpRoomState(room)
+    }
+
     func leavePvpRoom() {
+        roomSession = UUID()
+        resetPvpGameRequests()
         pvpService.disconnectStream()
         pvpClockTask?.cancel()
         pvpClockTask = nil
         pvpRoomId = nil
         pvpToken = nil
         pvpRoom = nil
+        pvpSeat = nil
+        pvpSeenChatIds.removeAll()
+        handledRematchOffers.removeAll()
+        unreadChatCount = 0
+    }
+
+    private func resetPvpGameRequests() {
+        gameSession = UUID()
+        resetPvpMoveRequest()
+        if let pendingPvpChat {
+            chatMessages.removeAll { $0.id == pendingPvpChat.id }
+        }
+        pendingPvpChat = nil
+        pvpChatError = nil
+        rematchRequestID = nil
+        pvpRematchError = nil
+        pvpRematchNotice = nil
+    }
+
+    func offerRematch(swapSides: Bool) {
+        guard canOfferRematch, let gameId = pvpRoom?.gameId else { return }
+        sendRematch(.offer(gameId: gameId, swapSides: swapSides, requestId: UUID()))
+    }
+
+    func respondToRematch(_ offer: PvPRematchOffer, accept: Bool) {
+        guard visibleRematchOffer?.id == offer.id, !sentRematchOffer(offer) else { return }
+        sendRematch(accept ? .accept(offerId: offer.id) : .decline(offerId: offer.id))
+    }
+
+    func cancelRematch(_ offer: PvPRematchOffer) {
+        guard visibleRematchOffer?.id == offer.id, sentRematchOffer(offer) else { return }
+        sendRematch(.cancel(offerId: offer.id))
+    }
+
+    private func sendRematch(_ action: PvPRematchAction) {
+        guard !isSendingRematch, let room = pvpRoom, room.supportsRematch, let token = pvpToken,
+              pvpSeat != nil else { return }
+        let request = UUID()
+        let session = gameSession
+        rematchRequestID = request
+        pvpRematchError = nil
+        Task {
+            defer {
+                if rematchRequestID == request { rematchRequestID = nil }
+            }
+            do {
+                let updated = try await pvpService.rematch(in: room, token: token, action: action)
+                guard gameSession == session else { return }
+                applyPvpRoomState(updated)
+            } catch {
+                guard gameSession == session else { return }
+                await refreshPvpRoom()
+                guard gameSession == session else { return }
+                let offerResolved: Bool
+                switch action {
+                case .offer: offerResolved = pvpRoom?.rematchOffer?.fromSeat == pvpSeat
+                case .accept: offerResolved = false
+                case let .decline(id):
+                    offerResolved = pvpRoom?.rematchResult?.id == id && pvpRoom?.rematchResult?.status == .declined
+                case let .cancel(id):
+                    offerResolved = pvpRoom?.rematchResult?.id == id && pvpRoom?.rematchResult?.status == .cancelled
+                }
+                if !offerResolved { pvpRematchError = error.localizedDescription }
+            }
+        }
     }
 
     func applyPvpRoomState(_ room: PvPRoomState) {
-        pvpRoom = room
-        pvpRedTimeMs = room.redTimeMs ?? 0
-        pvpBlackTimeMs = room.blackTimeMs ?? 0
-        pvpMoveTimeLeftMs = room.moveTimeLeftMs
+        guard mode == .pvp, pvpRoomId == room.roomId else { return }
+        let previousRoom = pvpRoom
+        if let currentVersion = previousRoom?.version,
+           (room.version.map { $0 < currentVersion } ?? true) { return }
+        if let currentGame = previousRoom?.gameId,
+           (room.gameId.map { $0 < currentGame } ?? true) { return }
 
-        // Sync moves if server has more moves
-        let serverHistory = room.history ?? []
-        if serverHistory.count > history.count {
+        let gameChanged = previousRoom != nil && room.gameId != previousRoom?.gameId
+        let legacyRestart = room.gameId == nil && room.status == "playing" && previousRoom?.status == "finished"
+        if gameChanged || legacyRestart {
+            resetPvpGameRequests()
+            startNewGame(mode: .pvp)
+        }
+        if let pvpSeat, let side = room.side(for: pvpSeat), side != playerSide {
+            playerSide = side
+            selectedSquare = nil
+            legalMovesForSelected = []
+        }
+
+        pvpRoom = room
+        if let result = room.rematchResult, handledRematchOffers.insert(result.id).inserted {
+            switch result.status {
+            case .accepted: pvpRematchNotice = nil
+            case .declined: pvpRematchNotice = "Lời mời đánh lại đã bị từ chối."
+            case .cancelled: pvpRematchNotice = "Lời mời đánh lại đã bị hủy."
+            case .expired: pvpRematchNotice = "Lời mời đánh lại đã hết hạn."
+            }
+            pvpRematchError = nil
+        } else if room.rematchOffer != nil {
+            pvpRematchNotice = nil
+        }
+
+        for message in room.chat ?? [] where pvpSeenChatIds.insert(message.id).inserted {
+            let fromMe = message.fromSeat.map { $0 == pvpSeat } ?? (Side(rawValue: message.side ?? "") == playerSide)
+            if fromMe, pendingPvpChat?.text == message.text {
+                pendingPvpChat = nil
+            } else {
+                appendChat(sender: fromMe ? .user : message.side == "sys" ? .system : .opponent, text: message.text)
+            }
+        }
+
+        pvpRedTimeMs = room.redTimeMs ?? room.redTimeLeft.map { Int($0 * 1000) } ?? 0
+        pvpBlackTimeMs = room.blackTimeMs ?? room.blackTimeLeft.map { Int($0 * 1000) } ?? 0
+        pvpMoveTimeLeftMs = room.moveTimeLeftMs ?? room.moveTimeLeft.map { Int($0 * 1000) }
+
+        let serverHistory = room.moves ?? room.history ?? []
+        let previousHistory = previousRoom?.moves ?? previousRoom?.history ?? []
+        turn = room.turn.flatMap(Side.init(rawValue:)) ?? turn
+        if gameChanged || legacyRestart || serverHistory != previousHistory || serverHistory.count != history.count {
+            selectedSquare = nil
+            legalMovesForSelected = []
+            coachHighlightMove = nil
+            pvpMoveError = nil
             var rebuiltBoard = XiangqiEngine.createInitialBoard()
             var rebuiltHistory: [MoveRecord] = []
             for item in serverHistory {
@@ -669,26 +887,21 @@ final class GameViewModel {
             }
             board = rebuiltBoard
             history = rebuiltHistory
+            if let replayIndex, replayIndex > history.count || history.isEmpty {
+                jumpToReplay(history.isEmpty ? nil : history.count)
+            }
             lastMove = rebuiltHistory.last?.move
-            turn = Side(rawValue: room.turn ?? "r") ?? .red
             inCheckSide = XiangqiEngine.isInCheck(board, side: turn) ? turn : nil
-            if let last = rebuiltHistory.last, last.side != playerSide {
+            if !gameChanged, !legacyRestart, rebuiltHistory.count > previousHistory.count, let last = rebuiltHistory.last {
                 if last.isCheck { SoundManager.shared.playCheck() }
                 else if last.captured != nil { SoundManager.shared.playCapture() }
                 else { SoundManager.shared.playMove() }
             }
         }
 
-        for msg in (room.chat ?? []) where !pvpSeenChatIds.contains(msg.id) {
-            pvpSeenChatIds.insert(msg.id)
-            let s = Side(rawValue: msg.side ?? "")
-            let sender: ChatMessage.Sender = (s == playerSide) ? .user : .opponent
-            appendChat(sender: sender, text: msg.text)
-        }
-
         if room.status == "finished" && !gameOver {
             let winSide = room.winner.flatMap { Side(rawValue: $0) }
-            finishGame(winner: winSide, reason: room.reason ?? "Kết thúc")
+            finishGame(winner: winSide, reason: room.endReason ?? room.reason ?? "Kết thúc")
         }
 
         startPvpClockTickerIfNeeded()

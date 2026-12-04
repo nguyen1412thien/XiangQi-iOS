@@ -67,7 +67,7 @@ final class XiangqiBoardScene: SKScene {
     private var thaoThuCacheStyle: (theme: VisualTheme, cellSize: CGFloat, scale: CGFloat)?
     private var thaoThuTextures: [String: (texture: SKTexture, size: CGSize)] = [:]
     private var texturedDiscs: [String: SKTexture] = [:]
-    private var ambienceMoteTextures: [VisualTheme: SKTexture] = [:]
+    private var cachedAmbienceMoteTexture: SKTexture?
     private var legalDotCache: (theme: VisualTheme, cellSize: CGFloat, texture: SKTexture)?
     private lazy var redDisc = makeDiscTexture(isRed: true)
     private lazy var blackDisc = makeDiscTexture(isRed: false)
@@ -237,19 +237,14 @@ final class XiangqiBoardScene: SKScene {
         case .pixel: 0xb2ab98
         case .paperMap: 0x3b2616
         case .nulltale: 0xd4945e
-        case .forest: 0xfff2ba
         }
     }
 
     private func rebuildBoard() {
         boardLayer.removeAllChildren()
         let grid = CGRect(origin: boardOrigin, size: CGSize(width: cellSize * 8, height: cellSize * 9))
-        if currentTheme == .forest {
-            drawForest(in: grid)
-        } else {
-            drawBoardSurface(around: grid)
-            drawGrid(in: grid)
-        }
+        drawBoardSurface(around: grid)
+        drawGrid(in: grid)
         drawBoardLabels(in: grid)
         flattenBoardLayer()
     }
@@ -266,22 +261,6 @@ final class XiangqiBoardScene: SKScene {
         }
     }
 
-    private func drawForest(in grid: CGRect) {
-        let name = size.width <= size.height ? "glade-portrait" : "glade"
-        guard let texture = AssetLoader.texture(named: name, ext: "png", subdirectory: "Assets/forest") else {
-            drawGrid(in: grid)
-            return
-        }
-        texture.filteringMode = .nearest
-        let ground = SKSpriteNode(texture: texture)
-        // The tilemap already contains the grid. Its intersections are 32 source pixels apart.
-        let tilemapScale = cellSize / 32
-        ground.size = CGSize(width: texture.size().width * tilemapScale,
-                             height: texture.size().height * tilemapScale)
-        ground.position = CGPoint(x: grid.midX, y: grid.midY)
-        boardLayer.addChild(ground)
-    }
-
     private func drawBoardSurface(around grid: CGRect) {
         let panel = grid.insetBy(dx: -cellSize * 0.68, dy: -cellSize * 0.76)
         let fill: UInt32
@@ -292,7 +271,6 @@ final class XiangqiBoardScene: SKScene {
         case .pixel: (fill, rim, radius) = (0x6b675c, 0x4a463d, cellSize * 0.048)
         case .paperMap: (fill, rim, radius) = (0xdfd0b0, 0x593b22, cellSize * 0.072)
         case .nulltale: (fill, rim, radius) = (0x221824, 0x99524f, cellSize * 0.048)
-        case .forest: return
         }
 
         let rimWidth = cellSize * (currentTheme == .classic ? 0.05 : 0.072)
@@ -461,7 +439,6 @@ final class XiangqiBoardScene: SKScene {
         case .pixel: (coordinateInk, coordinateShadow) = (0xf5ebd6, 0x1c1f1a)
         case .paperMap: (coordinateInk, coordinateShadow) = (0x3b2616, 0xfff5e0)
         case .nulltale: (coordinateInk, coordinateShadow) = (0xf4d8ba, 0x120d14)
-        case .forest: (coordinateInk, coordinateShadow) = (0xfff2ba, 0x314329)
         }
 
         func label(_ text: String, at point: CGPoint, font: UIFont, color: UInt32, outline: UInt32? = nil) {
@@ -487,12 +464,12 @@ final class XiangqiBoardScene: SKScene {
 
         let river: [String] = currentPieceStyle == .vi ? ["SỞ HÀ", "HÁN GIỚI"] :
             ["楚 河", currentPieceStyle == .hanSimp ? "汉 界" : "漢 界"]
-        let riverSize = cellSize * (currentTheme == .forest ? 16.0 / 60 : currentPieceStyle == .vi ? 0.30 : 0.40)
+        let riverSize = cellSize * (currentPieceStyle == .vi ? 0.30 : 0.40)
         let riverFont = currentPieceStyle == .vi ? UIFont.boldSystemFont(ofSize: riverSize) :
             UIFont(name: "KaitiTC-Bold", size: riverSize) ?? UIFont.boldSystemFont(ofSize: riverSize)
         for (index, text) in river.enumerated() {
             label(text, at: CGPoint(x: grid.minX + cellSize * CGFloat(2 + index * 4), y: grid.midY),
-                  font: riverFont, color: boardInk, outline: currentTheme == .forest ? 0x2c2216 : nil)
+                  font: riverFont, color: boardInk)
         }
 
         let numberFont = UIFont.boldSystemFont(ofSize: cellSize * 0.24)
@@ -667,22 +644,6 @@ final class XiangqiBoardScene: SKScene {
         let isRed = piece.side == .red
 
         switch currentTheme {
-        case .forest:
-            let tokenName = isRed ? "stump" : "moss-stone"
-            if let tTex = AssetLoader.texture(named: tokenName, ext: "png", subdirectory: "Assets/forest") {
-                tTex.filteringMode = .nearest
-                let tSprite = SKSpriteNode(texture: tTex)
-                tSprite.size = CGSize(width: radius * 2.25, height: radius * 2.25)
-                container.addChild(tSprite)
-            }
-            addGlyph(
-                to: container,
-                piece: piece,
-                radius: radius * 0.85,
-                textColor: isRed ? UIColor(red: 0.36, green: 0.16, blue: 0.13, alpha: 1) : UIColor(red: 1.0, green: 0.93, blue: 0.72, alpha: 1),
-                yOffset: radius * 0.14
-            )
-
         case .nulltale:
             // Square RPG tiles (frame_plum / frame_steel)
 
@@ -839,8 +800,8 @@ final class XiangqiBoardScene: SKScene {
             sprite.position.y = yOffset
             return sprite
         }
-        // Match Mobile's board-relative size and its larger Forest lettering.
-        let fontSize = cellSize * (currentTheme == .forest ? 0.63 : 0.57)
+        // Match Mobile's board-relative size.
+        let fontSize = cellSize * 0.57
         let font = CTFontCreateWithName("ZhiMangXing-Regular" as CFString, fontSize, nil)
         guard CTFontCopyPostScriptName(font) as String == "ZhiMangXing-Regular",
               let character = piece.simplifiedChar.utf16.first else { return nil }
@@ -865,14 +826,9 @@ final class XiangqiBoardScene: SKScene {
         case .nulltale:
             ink = isRed ? 0xffe7c7 : 0x16202a
             shadow = isRed ? boardColor(0x261019) : boardColor(0xebf5ff).withAlphaComponent(0.8)
-        case .forest:
-            ink = isRed ? 0x5b2921 : 0xffedb8
-            shadow = isRed ? boardColor(0xffe8b9).withAlphaComponent(0.45)
-                           : boardColor(0x0a0e0a).withAlphaComponent(0.72)
         }
 
         let bounds = path.boundingBoxOfPath
-        let verticalScale: CGFloat = currentTheme == .forest ? 0.92 : 1
         let canvas = CGSize(width: bounds.width + fontSize * 0.25, height: bounds.height + fontSize * 0.25)
         let isRedPawn = isRed && piece.type == .pawn
         // The brushwork of 兵 puts its visual weight below and right of its bounds' center.
@@ -883,7 +839,7 @@ final class XiangqiBoardScene: SKScene {
         let image = UIGraphicsImageRenderer(size: canvas, format: format).image { renderer in
             let context = renderer.cgContext
             context.translateBy(x: canvas.width / 2 + opticalX, y: canvas.height / 2 - opticalY)
-            context.scaleBy(x: 1, y: -verticalScale)
+            context.scaleBy(x: 1, y: -1)
             context.translateBy(x: -bounds.midX, y: -bounds.midY)
 
             if let shadow {
@@ -911,8 +867,7 @@ final class XiangqiBoardScene: SKScene {
     private func addGlyph(to container: SKNode, piece: Piece, radius pieceRadius: CGFloat, textColor: UIColor, yOffset: CGFloat) {
         let radius = pieceRadius * 0.92
         if currentPieceStyle == .calligraphy {
-            let needsLightInk = (currentTheme == .forest && piece.side == .black) ||
-                (currentTheme == .nulltale && piece.side == .red)
+            let needsLightInk = currentTheme == .nulltale && piece.side == .red
             let texture = needsLightInk ? lightGlyph(for: piece, color: textColor) :
                 AssetLoader.texture(named: piece.code, ext: "png", subdirectory: "Assets/calligraphy")
             if let texture {
@@ -1052,7 +1007,7 @@ final class XiangqiBoardScene: SKScene {
             guard selected || square == lastDestination else { continue }
 
             let outline = pieceOutline(radius: cellSize * 0.45)
-            outline.strokeColor = boardColor(selected ? 0xf59e0b : currentTheme == .forest ? 0x60a5fa : 0x2563eb)
+            outline.strokeColor = boardColor(selected ? 0xf59e0b : 0x2563eb)
             outline.lineWidth = cellSize * (selected ? 0.065 : 0.055)
             let usesRaisedDisc = currentTheme == .pixel || currentTheme == .paperMap
             outline.zPosition = usesRaisedDisc || square == lastDestination ? 0.5 : -0.3
@@ -1114,7 +1069,7 @@ final class XiangqiBoardScene: SKScene {
         let color: UInt32
         let outline: UInt32?
         switch currentTheme {
-        case .classic, .forest:
+        case .classic:
             (color, outline) = (side == .red ? 0xf59e0b : 0x38bdf8, nil)
         case .paperMap:
             (color, outline) = (side == .red ? 0xb91c1c : 0x1e4e5a, 0xf5ebd6)
@@ -1183,7 +1138,7 @@ final class XiangqiBoardScene: SKScene {
             addHintSprite("pixel-move", at: point, scale: 0.495, to: hintsLayer)
         case .nulltale:
             addHintSprite("nulltale-move", at: point, scale: 0.45, to: hintsLayer)
-        case .classic, .forest, .paperMap:
+        case .classic, .paperMap:
             let tex = legalDotTexture()
             let marker = SKSpriteNode(texture: tex, size: tex.size())
             marker.position = point
@@ -1235,7 +1190,7 @@ final class XiangqiBoardScene: SKScene {
 
     private func drawCaptureTarget(at point: CGPoint) {
         let theme = currentTheme
-        if theme == .classic || theme == .forest {
+        if theme == .classic {
             let radius = cellSize * 0.468
             let circle = CGPath(ellipseIn: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius),
                                 transform: nil)
@@ -1261,16 +1216,14 @@ final class XiangqiBoardScene: SKScene {
             addHintSprite("nulltale-capture", at: point, scale: 1.026, to: captureHintsLayer)
         case .paperMap:
             addHintSprite("paper-map-capture", at: point, scale: 0.719, to: captureHintsLayer)
-        case .classic, .forest:
+        case .classic:
             break
         }
     }
 
-    private func ambienceMoteTexture(for theme: VisualTheme) -> SKTexture {
-        if let cached = ambienceMoteTextures[theme] { return cached }
-        let baseColor: UIColor = theme == .forest
-            ? UIColor(red: 0.72, green: 0.98, blue: 0.54, alpha: 1.0)
-            : UIColor(red: 0.85, green: 0.45, blue: 0.98, alpha: 1.0)
+    private func ambienceMoteTexture() -> SKTexture {
+        if let cached = cachedAmbienceMoteTexture { return cached }
+        let baseColor: UIColor = UIColor(red: 0.85, green: 0.45, blue: 0.98, alpha: 1.0)
         let texSize = CGSize(width: 32, height: 32)
         let image = UIGraphicsImageRenderer(size: texSize).image { renderer in
             let colors = [baseColor.withAlphaComponent(0.9).cgColor, baseColor.withAlphaComponent(0).cgColor] as CFArray
@@ -1279,17 +1232,17 @@ final class XiangqiBoardScene: SKScene {
             renderer.cgContext.drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: texSize.width / 2, options: [])
         }
         let tex = SKTexture(image: image)
-        ambienceMoteTextures[theme] = tex
+        cachedAmbienceMoteTexture = tex
         return tex
     }
 
     // MARK: - Ambience
     private func rebuildAmbience() {
         ambienceLayer.removeAllChildren()
-        guard !reduceMotion, currentTheme == .forest || currentTheme == .nulltale else { return }
+        guard !reduceMotion, currentTheme == .nulltale else { return }
 
         let count = 14
-        let moteTex = ambienceMoteTexture(for: currentTheme)
+        let moteTex = ambienceMoteTexture()
 
         for _ in 0..<count {
             let mote = SKSpriteNode(texture: moteTex)

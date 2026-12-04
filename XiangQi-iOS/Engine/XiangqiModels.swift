@@ -192,7 +192,6 @@ enum VisualTheme: String, Codable, CaseIterable, Identifiable {
     case pixel
     case paperMap = "paper-map"
     case nulltale
-    case forest
 
     var id: String { rawValue }
 
@@ -202,14 +201,13 @@ enum VisualTheme: String, Codable, CaseIterable, Identifiable {
         case .pixel: return "Đền Đá Cổ (Pixel)"
         case .paperMap: return "Bản Đồ Cổ (Giấy Da)"
         case .nulltale: return "Hầm Ngục Tối (Pixel)"
-        case .forest: return "Rừng Cổ Tích (Pixel)"
         }
     }
 
     var soundProfile: SoundProfile {
         switch self {
         case .pixel, .nulltale: return .stone
-        case .classic, .paperMap, .forest: return .wood
+        case .classic, .paperMap: return .wood
         }
     }
 
@@ -219,7 +217,6 @@ enum VisualTheme: String, Codable, CaseIterable, Identifiable {
         case .pixel: return Color(red: 0.45, green: 0.78, blue: 0.85)
         case .paperMap: return Color(red: 0.78, green: 0.45, blue: 0.24)
         case .nulltale: return Color(red: 0.72, green: 0.45, blue: 0.90)
-        case .forest: return Color(red: 0.48, green: 0.82, blue: 0.46)
         }
     }
 }

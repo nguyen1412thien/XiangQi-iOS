@@ -15,11 +15,11 @@ struct ThemeBackdropView: View {
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
-                        .opacity(theme == .forest ? 0.72 : 0.56)
+                        .opacity(0.56)
                 }
 
                 RadialGradient(
-                    colors: [.clear, Color.black.opacity(theme == .forest ? 0.28 : 0.52)],
+                    colors: [.clear, Color.black.opacity(0.52)],
                     center: .center,
                     startRadius: 140,
                     endRadius: 560
@@ -57,12 +57,6 @@ struct ThemeBackdropView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-        case .forest:
-            return LinearGradient(
-                colors: [Color(red: 0.14, green: 0.20, blue: 0.11), Color(red: 0.07, green: 0.11, blue: 0.06)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
         }
     }
 
@@ -72,7 +66,6 @@ struct ThemeBackdropView: View {
         case .pixel: return AssetLoader.uiImage(named: "pixel-bg", ext: "jpg", subdirectory: "Assets")
         case .paperMap: return AssetLoader.uiImage(named: "map-bg", ext: "jpg", subdirectory: "Assets")
         case .nulltale: return nil
-        case .forest: return AssetLoader.uiImage(named: "glade-portrait", ext: "png", subdirectory: "Assets/forest")
         }
     }
 }

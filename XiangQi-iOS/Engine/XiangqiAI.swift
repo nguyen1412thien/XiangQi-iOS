@@ -3,6 +3,23 @@ import Foundation
 struct XiangqiAI: Sendable {
     static let shared = XiangqiAI()
 
+    struct Analysis: Sendable {
+        let move: Move
+        let score: Double
+        let depth: Int
+        var forcedWin: Bool { score >= 89_900 }
+        var forcedLoss: Bool { score <= -89_900 }
+    }
+
+    func analyze(board: [[Piece?]], side: Side, recentHistory: [MoveRecord] = []) -> Analysis? {
+        let recentPositions = recentHistory.suffix(12).map {
+            XiangqiSearch.boardKey($0.boardBefore, turn: $0.side)
+        }
+        return XiangqiSearch().search(
+            board: board, aiSide: side, level: 10, recentPositions: recentPositions, forCoach: true
+        )
+    }
+
     func chooseBestMove(
         board: [[Piece?]],
         aiSide: Side,
@@ -13,10 +30,10 @@ struct XiangqiAI: Sendable {
         let recentPositions = recentHistory.suffix(12).map {
             XiangqiSearch.boardKey($0.boardBefore, turn: $0.side)
         }
-        return XiangqiSearch().chooseBestMove(
+        return XiangqiSearch().search(
             board: board, aiSide: aiSide, level: level,
             historyNotations: historyNotations, recentPositions: recentPositions
-        )
+        )?.move
     }
 
     func evaluateMoveQuality(
@@ -933,21 +950,24 @@ private final class XiangqiSearch {
         return s
     }
 
-    func chooseBestMove(
+    private let coachTier = TierConfig(depth: 16, timeMs: 14000, noise: 0,   useBook: false, expandedBook: false,  useMvvLva: true,  useQSearch: true,  useKillers: true,  useHistory: true,  advancedEval: true,  useTT: true,  useNMP: true,  useCheckExt: true,  useLMR: true,  useAspiration: true,  checkQSearch: true)
+
+    func search(
         board: [[Piece?]],
         aiSide: Side,
         level: Int,
         historyNotations: [String] = [],
-        recentPositions: [String] = []
-    ) -> Move? {
+        recentPositions: [String] = [],
+        forCoach: Bool = false
+    ) -> XiangqiAI.Analysis? {
         let legal = XiangqiEngine.getLegalMoves(board, side: aiSide)
         guard !legal.isEmpty else { return nil }
 
         let tierNum = max(1, min(10, level == 0 ? 5 : level))
-        let cfg = tiers[tierNum] ?? tiers[5]!
+        let cfg = forCoach ? coachTier : (tiers[tierNum] ?? tiers[5]!)
 
         if cfg.useBook, let bookMove = pickOpeningBookMove(board, side: aiSide, historyNotations: historyNotations, useExpanded: cfg.expandedBook) {
-            return bookMove
+            return XiangqiAI.Analysis(move: bookMove, score: 0, depth: 0)
         }
 
         var posCounts: [String: Int] = [:]
@@ -978,8 +998,10 @@ private final class XiangqiSearch {
             fb.unmakeMove(ai: self)
         }
 
-        guard !rootMoves.isEmpty else { return legal[0] }
-        if rootMoves.count == 1 { return decodeMove(rootMoves[0]) }
+        guard !rootMoves.isEmpty else { return XiangqiAI.Analysis(move: legal[0], score: 0, depth: 0) }
+        if rootMoves.count == 1 && !forCoach {
+            return XiangqiAI.Analysis(move: decodeMove(rootMoves[0]), score: 0, depth: 0)
+        }
 
         searchNodes = 0
         searchAborted = false
@@ -987,6 +1009,7 @@ private final class XiangqiSearch {
 
         var bestMove = rootMoves[0]
         var prevScore = 0.0
+        var completedDepth = 0
 
         for depth in 1...cfg.depth {
             if depth > 1 && nowMs() > searchDeadlineMs { break }
@@ -1065,6 +1088,7 @@ private final class XiangqiSearch {
             if !searchAborted {
                 bestMove = depthBestMove
                 prevScore = depthBestScore
+                completedDepth = depth
                 if let idx = rootMoves.firstIndex(of: bestMove), idx > 0 {
                     rootMoves.remove(at: idx)
                     rootMoves.insert(bestMove, at: 0)
@@ -1077,7 +1101,7 @@ private final class XiangqiSearch {
             }
         }
 
-        return decodeMove(bestMove)
+        return XiangqiAI.Analysis(move: decodeMove(bestMove), score: prevScore, depth: completedDepth)
     }
 
     func evaluateMoveQuality(
@@ -1087,7 +1111,7 @@ private final class XiangqiSearch {
         historyNotations: [String] = []
     ) -> (drop: Int, bestMove: Move?) {
         let moves = XiangqiEngine.getLegalMoves(boardBefore, side: playerSide)
-        guard !moves.isEmpty else { return (0, nil) }
+        guard moves.contains(actualMove) else { return (0, nil) }
 
         if historyNotations.count <= 3 {
             let key = historyNotations.map(legacyBookNotation).joined(separator: " ")
@@ -1097,32 +1121,35 @@ private final class XiangqiSearch {
             }
         }
 
-        let cfg = tiers[5]!
+        let cfg = tiers[9]!
         let fb = FastBoard(boardBefore, ai: self)
-        let side = playerSide == .red ? red : black
-        let opp = side ^ 1
+        let opp = playerSide == .red ? black : red
 
         searchNodes = 0
         searchAborted = false
-        searchDeadlineMs = nowMs() + 120
+        searchDeadlineMs = nowMs() + 400
 
-        var bestScore = -Double(inf)
-        var bestMove = moves[0]
-        var actualScore = 0.0
-        let actualPacked = ((actualMove.fromR * 9 + actualMove.fromC) << 7) | (actualMove.toR * 9 + actualMove.toC)
-
-        for m in moves {
-            let packed = ((m.fromR * 9 + m.fromC) << 7) | (m.toR * 9 + m.toC)
-            fb.makeMove(packed, ai: self)
-            let score = -negamax(fb, side: opp, depth: 2, alpha: -Double(inf), beta: Double(inf), ply: 1, allowNull: true, cfg: cfg)
-            fb.unmakeMove(ai: self)
-            if packed == actualPacked { actualScore = score }
-            if score > bestScore {
-                bestScore = score
-                bestMove = m
+        // Keep automatic reviews bounded and only compare fully searched rounds.
+        var result: (drop: Int, bestMove: Move?) = (0, actualMove)
+        for depth in 1...3 {
+            var bestScore = -Double(inf)
+            var bestMove = actualMove
+            var actualScore = 0.0
+            for move in moves {
+                if Task.isCancelled || nowMs() >= searchDeadlineMs { return result }
+                let packed = ((move.fromR * 9 + move.fromC) << 7) | (move.toR * 9 + move.toC)
+                fb.makeMove(packed, ai: self)
+                let score = -negamax(fb, side: opp, depth: depth, alpha: -Double(inf), beta: Double(inf), ply: 1, allowNull: true, cfg: cfg)
+                fb.unmakeMove(ai: self)
+                if searchAborted { return result }
+                if move == actualMove { actualScore = score }
+                if score > bestScore {
+                    bestScore = score
+                    bestMove = move
+                }
             }
+            result = (Int(max(0, bestScore - actualScore)), bestMove)
         }
-
-        return (Int(max(0, bestScore - actualScore)), bestMove)
+        return result
     }
 }

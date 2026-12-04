@@ -39,10 +39,12 @@ struct SettingsSheet: View {
                         .autocorrectionDisabled()
                 }
 
-                Section("Ghi công âm thanh") {
-                    Text("Giọng chiếu tướng “将军” © 2009 Yue Tan, The Shtooka Project. Bản thu được chuyển từ Ogg sang WAV.")
-                    Link("Bản thu gốc", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Zh-jiangjun.ogg")!)
-                    Link("Giấy phép CC BY-SA 3.0 US", destination: URL(string: "https://creativecommons.org/licenses/by-sa/3.0/us/")!)
+                Section {
+                    NavigationLink {
+                        AudioCreditsView()
+                    } label: {
+                        Label("Bản quyền", systemImage: "doc.text")
+                    }
                 }
             }
             .scrollDismissesKeyboard(.never)
@@ -53,8 +55,48 @@ struct SettingsSheet: View {
                     Button("Xong") { dismiss() }
                 }
             }
+
         }
         .presentationDetents([.medium, .large])
         .presentationContentInteraction(.scrolls)
+    }
+}
+
+private struct AudioCreditsView: View {
+    var body: some View {
+        List {
+            Section("Giọng chiếu tướng") {
+                Text("“将军” © 2009 Yue Tan, The Shtooka Project. Bản thu được chuyển từ Ogg sang WAV.")
+                Link("Bản thu gốc", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Zh-jiangjun.ogg")!)
+                Link("Giấy phép CC BY-SA 3.0 US", destination: URL(string: "https://creativecommons.org/licenses/by-sa/3.0/us/")!)
+            }
+
+            Section("Đền Đá Cổ (Pixel)") {
+                Text("“Doom Bell” của Ev-Dawg. Đã cắt còn 1,55 giây đầu và xử lý âm thanh.")
+                Link("Nguồn: Doom Bell", destination: URL(string: "https://freesound.org/people/Ev-Dawg/sounds/335991/")!)
+                Link("Giấy phép CC BY-NC 3.0", destination: URL(string: "https://creativecommons.org/licenses/by-nc/3.0/")!)
+
+                Text("“Clicking Large Stones Together 1” của F.M.Audio. Đã cắt còn 0,071 giây và xử lý âm thanh.")
+                Link("Nguồn: Clicking Large Stones Together 1", destination: URL(string: "https://freesound.org/people/F.M.Audio/sounds/570526/")!)
+                Link("Giấy phép CC BY 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
+
+                Text("“Perfect Gong” của qubodup, dựa trên hai bản thu của Benboncan. Đã cắt và xử lý âm thanh.")
+                Link("Nguồn: Perfect Gong", destination: URL(string: "https://freesound.org/people/qubodup/sounds/160513/")!)
+                Link("Bản thu gốc: Benboncan 62588", destination: URL(string: "https://freesound.org/people/Benboncan/sounds/62588/")!)
+                Link("Bản thu gốc: Benboncan 62587", destination: URL(string: "https://freesound.org/people/Benboncan/sounds/62587/")!)
+                Link("Giấy phép CC BY 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
+
+                Text("“Patting stone wall” của vestibule-door (CC0).")
+                Link("Nguồn: Patting stone wall", destination: URL(string: "https://freesound.org/people/vestibule-door/sounds/669723/")!)
+
+                Text("“Stone Hit” của CamoMano (CC0).")
+                Link("Nguồn: Stone Hit", destination: URL(string: "https://freesound.org/people/CamoMano/sounds/431019/")!)
+
+                Text("“Vibraphone Sting” của nomiqbomi (CC0).")
+                Link("Nguồn: Vibraphone Sting", destination: URL(string: "https://freesound.org/people/nomiqbomi/sounds/578406/")!)
+            }
+        }
+        .navigationTitle("Bản quyền")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

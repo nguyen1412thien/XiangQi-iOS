@@ -233,11 +233,11 @@ enum XiangqiEngine {
         side == .red ? (9 - c) : (c + 1)
     }
 
-    static func toNotation(boardBefore: [[Piece?]], move: Move) -> String {
+    static func toNotation(boardBefore: [[Piece?]], move: Move, redFileOrder: Bool = false) -> String {
         guard let piece = boardBefore[move.fromR][move.fromC] else { return "" }
         let side = piece.side
-        let fromCol = colToNumber(move.fromC, side: side)
-        let toCol = colToNumber(move.toC, side: side)
+        let fromCol = redFileOrder ? move.fromC + 1 : colToNumber(move.fromC, side: side)
+        let toCol = redFileOrder ? move.toC + 1 : colToNumber(move.toC, side: side)
 
         var prefix = "\(piece.vietnameseAbbr)\(fromCol)"
         if [.rook, .horse, .cannon, .pawn].contains(piece.type) {

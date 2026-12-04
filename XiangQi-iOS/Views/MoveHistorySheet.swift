@@ -39,7 +39,9 @@ struct MoveHistorySheet: View {
                                         .frame(width: 9, height: 9)
                                         .accessibilityLabel(rec.side.displayName)
 
-                                    Text(rec.notation)
+                                    Text(XiangqiEngine.toNotation(
+                                        boardBefore: rec.boardBefore, move: rec.move, redFileOrder: true
+                                    ))
                                         .font(.body.monospaced().weight(.semibold))
 
                                     if let cap = rec.captured {

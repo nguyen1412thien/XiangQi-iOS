@@ -43,7 +43,7 @@ final class SoundManager {
 
     func playCheck() {
         if isHapticsEnabled { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
-        playThemed("move")
+        play("check_zh_cn")
     }
 
     func playGameOver(win: Bool) {

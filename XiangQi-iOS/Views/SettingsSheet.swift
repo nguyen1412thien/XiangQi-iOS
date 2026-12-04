@@ -38,6 +38,12 @@ struct SettingsSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+
+                Section("Ghi công âm thanh") {
+                    Text("Giọng chiếu tướng “将军” © 2009 Yue Tan, The Shtooka Project. Bản thu được chuyển từ Ogg sang WAV.")
+                    Link("Bản thu gốc", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Zh-jiangjun.ogg")!)
+                    Link("Giấy phép CC BY-SA 3.0 US", destination: URL(string: "https://creativecommons.org/licenses/by-sa/3.0/us/")!)
+                }
             }
             .scrollDismissesKeyboard(.never)
             .navigationTitle("Cài đặt")

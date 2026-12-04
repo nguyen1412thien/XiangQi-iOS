@@ -500,9 +500,9 @@ final class XiangqiBoardScene: SKScene {
             let x = grid.minX + CGFloat(column) * cellSize
             let topNumber = column + 1
             let bottomNumber = XiangqiEngine.cols - column
-            label(String(topNumber), at: CGPoint(x: x, y: grid.maxY + cellSize * 0.53),
+            label(String(topNumber), at: CGPoint(x: x, y: grid.maxY + cellSize * 0.68),
                   font: numberFont, color: coordinateInk, outline: coordinateShadow)
-            label(String(bottomNumber), at: CGPoint(x: x, y: grid.minY - cellSize * 0.53),
+            label(String(bottomNumber), at: CGPoint(x: x, y: grid.minY - cellSize * 0.68),
                   font: numberFont, color: coordinateInk, outline: coordinateShadow)
         }
     }

@@ -41,6 +41,9 @@ final class GameViewModel {
     }
 
     // MARK: - Game State
+    private var pendingMoveAudio: MoveRecord?
+    var moveAudioID: UUID? { replayIndex == nil ? pendingMoveAudio?.id : nil }
+
     var mode: GameMode = .ai
     var board: [[Piece?]] = XiangqiEngine.createInitialBoard()
     var turn: Side = .red
@@ -216,6 +219,7 @@ final class GameViewModel {
         board = XiangqiEngine.createInitialBoard()
         turn = .red
         history = []
+        pendingMoveAudio = nil
         gameOver = false
         winner = nil
         gameOverReason = ""
@@ -226,6 +230,8 @@ final class GameViewModel {
         coachHighlightMove = nil
         inCheckSide = nil
         replayIndex = nil
+
+        if self.mode != .pvp { SoundManager.shared.playGameStart() }
 
         if self.mode == .ai {
             if let preferredSide {
@@ -313,13 +319,7 @@ final class GameViewModel {
         )
         history.append(record)
 
-        if oppInCheck {
-            SoundManager.shared.playCheck()
-        } else if captured != nil {
-            SoundManager.shared.playCapture()
-        } else {
-            SoundManager.shared.playMove()
-        }
+        pendingMoveAudio = record
 
         // Check mate / stalemate
         if !XiangqiEngine.hasLegalMove(nextBoard, side: oppSide) {
@@ -436,6 +436,24 @@ final class GameViewModel {
         finishGame(winner: loseSide.opposite, reason: "Đầu hàng")
     }
 
+    func playMoveAudio(id: UUID) {
+        guard let record = pendingMoveAudio, record.id == id,
+              replayIndex == nil, record.boardAfter == board else { return }
+        pendingMoveAudio = nil
+
+        if record.isCheck {
+            SoundManager.shared.playCheck()
+        } else if record.captured != nil {
+            SoundManager.shared.playCapture()
+        } else {
+            SoundManager.shared.playMove()
+        }
+
+        if gameOver {
+            SoundManager.shared.playGameOver(win: winner == playerSide)
+        }
+    }
+
     private func finishGame(winner: Side?, reason: String) {
         gameOver = true
         self.winner = winner
@@ -443,7 +461,9 @@ final class GameViewModel {
         isAIThinking = false
 
         let didWin = (winner == playerSide)
-        SoundManager.shared.playGameOver(win: didWin)
+        if moveAudioID == nil || pendingMoveAudio?.boardAfter != board {
+            SoundManager.shared.playGameOver(win: didWin)
+        }
 
         if mode == .ai, let winner {
             if winner == playerSide {
@@ -457,6 +477,7 @@ final class GameViewModel {
     // MARK: - Replay
     func jumpToReplay(_ idx: Int?) {
         stopAutoReplay()
+        if idx != nil { pendingMoveAudio = nil }
         guard !history.isEmpty else {
             replayIndex = nil
             return
@@ -475,6 +496,7 @@ final class GameViewModel {
         }
         guard !history.isEmpty else { return }
         isAutoReplaying = true
+        pendingMoveAudio = nil
         if replayIndex == nil || replayIndex == history.count {
             replayIndex = 0
         }
@@ -606,6 +628,7 @@ final class GameViewModel {
     }
 
     func loadGame(_ save: SavedGame) {
+        pendingMoveAudio = nil
         aiTask?.cancel()
         stopAutoReplay()
         if mode == .pvp {
@@ -886,6 +909,10 @@ final class GameViewModel {
         }
 
         pvpRoom = room
+        if room.status == "playing",
+           previousRoom?.status != "playing" || gameChanged {
+            SoundManager.shared.playGameStart()
+        }
         if let result = room.rematchResult, handledRematchOffers.insert(result.id).inserted {
             switch result.status {
             case .accepted: pvpRematchNotice = nil
@@ -939,9 +966,7 @@ final class GameViewModel {
             lastMove = rebuiltHistory.last?.move
             inCheckSide = XiangqiEngine.isInCheck(board, side: turn) ? turn : nil
             if !gameChanged, !legacyRestart, rebuiltHistory.count > previousHistory.count, let last = rebuiltHistory.last {
-                if last.isCheck { SoundManager.shared.playCheck() }
-                else if last.captured != nil { SoundManager.shared.playCapture() }
-                else { SoundManager.shared.playMove() }
+                pendingMoveAudio = replayIndex == nil ? last : nil
             }
         }
 

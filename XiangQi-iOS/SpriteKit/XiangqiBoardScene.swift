@@ -4,6 +4,9 @@ import UIKit
 
 @MainActor
 final class XiangqiBoardScene: SKScene {
+    var onMoveContact: ((UUID) -> Void)?
+    private var awaitingMoveContact = false
+
     var onSquareTapped: ((Int, Int) -> Void)?
 
     private let ambienceLayer = SKNode()
@@ -119,7 +122,8 @@ final class XiangqiBoardScene: SKScene {
         lastMove: Move?,
         coachMove: Move?,
         inCheckSide: Side?,
-        reduceMotion: Bool
+        reduceMotion: Bool,
+        moveAudioID: UUID?
     ) {
         let themeChanged = theme != currentTheme
         let styleChanged = pieceStyle != currentPieceStyle
@@ -157,15 +161,19 @@ final class XiangqiBoardScene: SKScene {
             rebuildAmbience()
         }
         if piecesChanged {
+            awaitingMoveContact = false
             rebuildPieces()
+            if let moveAudioID { reportMoveContact(moveAudioID) }
         } else if boardChanged {
             if let move = lastMove,
                prevBoard[move.fromR][move.fromC] != nil,
                XiangqiEngine.applyMove(prevBoard, move: move) == board,
                let mover = pieceNodes[BoardSquare(r: move.fromR, c: move.fromC)] {
-                animateMove(move, mover: mover)
+                animateMove(move, mover: mover, audioID: moveAudioID)
             } else {
+                awaitingMoveContact = false
                 rebuildPieces()
+                if let moveAudioID { reportMoveContact(moveAudioID) }
             }
         }
         updateSelection()
@@ -582,7 +590,12 @@ final class XiangqiBoardScene: SKScene {
         }
     }
 
-    private func animateMove(_ move: Move, mover: PieceNode) {
+    private func reportMoveContact(_ id: UUID) {
+        DispatchQueue.main.async { [weak self] in self?.onMoveContact?(id) }
+    }
+
+    private func animateMove(_ move: Move, mover: PieceNode, audioID: UUID?) {
+        awaitingMoveContact = true
         let source = BoardSquare(r: move.fromR, c: move.fromC)
         let destination = BoardSquare(r: move.toR, c: move.toC)
 
@@ -626,6 +639,9 @@ final class XiangqiBoardScene: SKScene {
                 mover.position = target
                 self.capturedPiece?.removeFromParent()
                 self.capturedPiece = nil
+                self.awaitingMoveContact = false
+                self.rebuildHints()
+                if let audioID { self.onMoveContact?(audioID) }
             },
             landing(for: mover, from: liftedElevation, isCapture: capturedPiece != nil),
             .run { [weak self, weak mover] in
@@ -976,7 +992,7 @@ final class XiangqiBoardScene: SKScene {
             }
         }
 
-        if let checkSide = inCheckSide,
+        if !awaitingMoveContact, let checkSide = inCheckSide,
            let kingSq = XiangqiEngine.findKing(currentBoard, side: checkSide),
            let king = pieceNodes[BoardSquare(r: kingSq.r, c: kingSq.c)] {
             // Sit just outside the piece art. Parent to the face so the disc,

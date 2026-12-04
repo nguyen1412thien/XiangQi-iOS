@@ -12,7 +12,7 @@ struct ContentView: View {
     @State private var showsRematchChoices = false
 
     private enum Panel: String, Identifiable {
-        case settings, aiSetup, coach, moves, saves, lobby
+        case settings, aiSetup, coach, moves, review, saves, lobby
         var id: Self { self }
     }
 
@@ -114,6 +114,8 @@ struct ContentView: View {
                     .onDisappear { vm.isChatOpen = false }
             case .moves:
                 MoveHistorySheet()
+            case .review:
+                MoveHistorySheet { boardView }
             case .saves:
                 SavedGamesSheet()
             case .lobby:
@@ -575,7 +577,8 @@ struct ContentView: View {
     @ViewBuilder
     private var gameOverActions: some View {
         Button {
-            vm.jumpToReplay(0)
+            vm.jumpToReplay(vm.history.count)
+            sheet = .review
         } label: {
             gameOverButtonLabel("Xem lại", fillsWidth: true)
         }

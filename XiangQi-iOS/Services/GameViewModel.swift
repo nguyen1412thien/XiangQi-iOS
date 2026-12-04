@@ -538,7 +538,7 @@ final class GameViewModel {
             return
         }
 
-        guard mode == .ai else { return }
+        guard mode == .ai, !isCoachTyping else { return }
         let session = gameSession
         appendChat(sender: .user, text: trimmed)
         isCoachTyping = true
@@ -561,8 +561,10 @@ final class GameViewModel {
             )
             guard self.mode == .ai, self.gameSession == session else { return }
             self.isCoachTyping = false
-            self.coachHighlightMove = reply.highlightMove
-            self.appendChat(sender: .coach, text: reply.text, suggestedMove: reply.highlightMove)
+            let currentSuggestion = self.board == boardSnap && self.turn == turnSnap && !self.gameOver
+                ? reply.highlightMove : nil
+            self.coachHighlightMove = currentSuggestion
+            self.appendChat(sender: .coach, text: reply.text, suggestedMove: currentSuggestion)
         }
     }
 

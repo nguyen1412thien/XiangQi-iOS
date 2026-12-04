@@ -67,10 +67,11 @@ enum XiangqiCoach {
         return (red, black, (red - black).rounded(toPlaces: 1))
     }
 
-    static func suggestBestMove(board: [[Piece?]], side: Side, historyNotations: [String]) -> (move: Move, notation: String, text: String)? {
-        guard let move = XiangqiAI.shared.chooseBestMove(board: board, aiSide: side, level: 4, historyNotations: historyNotations) else {
+    static func suggestBestMove(board: [[Piece?]], side: Side, history: [MoveRecord]) -> (move: Move, notation: String, text: String)? {
+        guard let analysis = XiangqiAI.shared.analyze(board: board, side: side, recentHistory: history) else {
             return nil
         }
+        let move = analysis.move
         let notation = XiangqiEngine.toNotation(boardBefore: board, move: move)
         let captured = board[move.toR][move.toC]
         let next = XiangqiEngine.applyMove(board, move: move)
@@ -81,16 +82,10 @@ enum XiangqiCoach {
         var reasons: [String] = []
         if givesCheck { reasons.append("chiếu Tướng đối phương") }
         if let cap = captured { reasons.append("ăn được quân **\(cap.vietnameseName)**") }
-        if !givesCheck && captured == nil {
-            switch movingPiece?.type {
-            case .rook: reasons.append("đưa Xe ra trục thoáng kiểm soát bàn cờ")
-            case .horse: reasons.append("phát triển Mã lên vị trí đẹp")
-            case .cannon: reasons.append("điều Pháo vào vị trí gây áp lực")
-            default: reasons.append("củng cố thế trận và mở đường cho quân chủ lực")
-            }
-        }
-
-        return (move, notation, "Gợi ý cho bạn: đi **\(notation)** (\(pieceName)) — giúp \(reasons.joined(separator: ", ")).")
+        if analysis.forcedWin { reasons.append("bộ phân tích tìm thấy đường thắng") }
+        if analysis.forcedLoss { reasons.append("thế cờ vẫn có đường thua bắt buộc theo phân tích") }
+        let detail = reasons.isEmpty ? "" : " — " + reasons.joined(separator: ", ")
+        return (move, notation, "Gợi ý **\(notation)** (\(pieceName))\(detail).")
     }
 
     static func evaluatePositionText(board: [[Piece?]], turn: Side, history: [MoveRecord], playerSide: Side) -> String {
@@ -103,6 +98,19 @@ enum XiangqiCoach {
         if mat.diff >= 2 { advText = "**Đỏ** đang hơn lực lượng (+\(formatNum(mat.diff)) điểm)." }
         else if mat.diff <= -2 { advText = "**Đen** đang hơn lực lượng (+\(formatNum(abs(mat.diff))) điểm)." }
 
+        let analysis = XiangqiAI.shared.analyze(board: board, side: turn, recentHistory: history)
+        let engineLine: String
+        if let analysis, analysis.depth > 0 {
+            let side = turn.displayName
+            let sign = analysis.score >= 0 ? "+" : "−"
+            let estimate = analysis.forcedWin ? "\(side) có đường thắng" :
+                analysis.forcedLoss ? "\(side) đang có đường thua bắt buộc" :
+                "\(side) có điểm thế \(sign)\(formatNum(abs(analysis.score) / 100))"
+            engineLine = "\n- Phân tích máy: \(estimate) (độ sâu \(analysis.depth))."
+        } else {
+            engineLine = ""
+        }
+
         let checkNote = inCheckNow ? "\n⚠️ Bên đang đi (**\(turn.displayName)**) hiện **đang bị chiếu**!" : ""
         let mateNote = legalCount == 0 ? "\n🏁 Ván cờ đã kết thúc (hết nước đi hợp lệ)." : ""
 
@@ -110,7 +118,7 @@ enum XiangqiCoach {
         **Đánh giá thế cờ hiện tại:**
         - Khai cuộc: **\(opening)**
         - Lực lượng: Đỏ \(formatNum(mat.red)) – Đen \(formatNum(mat.black)) (\(advText))
-        - Bạn đang cầm **\(playerSide.displayName)**, đã đi tổng cộng **\(history.count) nước**.\(checkNote)\(mateNote)
+        - Bạn đang cầm **\(playerSide.displayName)**, đã đi tổng cộng **\(history.count) nước**.\(checkNote)\(mateNote)\(engineLine)
         """
     }
 
@@ -120,17 +128,17 @@ enum XiangqiCoach {
             return "Bạn chưa đi nước nào cả! Hãy đi nước đầu tiên rồi hỏi mình nhận xét nhé."
         }
         let lastIdx = history.lastIndex(of: last) ?? 0
-        let prevNotes = history.prefix(lastIdx).map(\.notation)
-        guard let best = XiangqiAI.shared.chooseBestMove(board: last.boardBefore, aiSide: playerSide, level: 4, historyNotations: Array(prevNotes)) else {
+        let previous = Array(history.prefix(lastIdx))
+        guard let best = XiangqiAI.shared.analyze(board: last.boardBefore, side: playerSide, recentHistory: previous)?.move else {
             return "Nước **\(last.notation)** là nước hợp lệ."
         }
         let bestNote = XiangqiEngine.toNotation(boardBefore: last.boardBefore, move: best)
         if bestNote == last.notation {
-            return "Nước **\(last.notation)** vừa rồi của bạn rất chuẩn — trùng với nước tối ưu của máy!"
+            return "Nước **\(last.notation)** vừa rồi của bạn rất chuẩn — trùng với nước máy ưu tiên ở độ sâu đã phân tích!"
         }
         let capBest = last.boardBefore[best.toR][best.toC]
         let extra = capBest.map { " (có cơ hội ăn **\($0.vietnameseName)**)" } ?? ""
-        return "Nước vừa rồi bạn đi **\(last.notation)**. Ngoài ra, ở thế đó bạn có thể cân nhắc **\(bestNote)**\(extra) để tạo áp lực tốt hơn."
+        return "Nước vừa rồi bạn đi **\(last.notation)**. Ngoài ra, ở thế đó bạn có thể cân nhắc **\(bestNote)**\(extra) theo phân tích của máy."
     }
 
     static func answerQuestion(
@@ -145,12 +153,18 @@ enum XiangqiCoach {
         let trimmed = userText.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
 
+        @Sendable func offlineReply() async -> CoachReply {
+            await Task.detached(priority: .userInitiated) {
+                localAnswer(lower: lower, board: board, turn: turn, history: history, playerSide: playerSide, gameOver: gameOver)
+            }.value
+        }
+
         if !apiKey.isEmpty {
             do {
                 let reply = try await askGemini(apiKey: apiKey, userText: trimmed, board: board, turn: turn, history: history, playerSide: playerSide)
                 return CoachReply(text: reply, highlightMove: nil)
             } catch {
-                let fallback = localAnswer(lower: lower, board: board, turn: turn, history: history, playerSide: playerSide, gameOver: gameOver)
+                let fallback = await offlineReply()
                 return CoachReply(
                     text: "Không gọi được Gemini API (\(error.localizedDescription)). Mình trả lời bằng bộ phân tích tại chỗ nhé:\n\n\(fallback.text)",
                     highlightMove: fallback.highlightMove
@@ -158,7 +172,7 @@ enum XiangqiCoach {
             }
         }
 
-        return localAnswer(lower: lower, board: board, turn: turn, history: history, playerSide: playerSide, gameOver: gameOver)
+        return await offlineReply()
     }
 
     static func localAnswer(
@@ -176,13 +190,14 @@ enum XiangqiCoach {
             if turn != playerSide {
                 return CoachReply(text: "Hiện đang là lượt của đối phương, đợi xong lượt mình gợi ý cho bạn nhé.", highlightMove: nil)
             }
-            if let sug = suggestBestMove(board: board, side: playerSide, historyNotations: history.map(\.notation)) {
+            if let sug = suggestBestMove(board: board, side: playerSide, history: history) {
                 return CoachReply(text: sug.text, highlightMove: sug.move)
             }
             return CoachReply(text: "Không còn nước đi hợp lệ.", highlightMove: nil)
         }
 
         if lower.contains("đánh giá") || lower.contains("danh gia") || lower.contains("thế cờ") || lower.contains("ai thắng") || lower.contains("ưu thế") {
+            if gameOver { return CoachReply(text: "Ván cờ đã kết thúc. Bạn có thể hỏi mình nhận xét nước vừa rồi.", highlightMove: nil) }
             return CoachReply(text: evaluatePositionText(board: board, turn: turn, history: history, playerSide: playerSide), highlightMove: nil)
         }
 

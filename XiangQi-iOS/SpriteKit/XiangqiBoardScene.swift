@@ -169,7 +169,12 @@ final class XiangqiBoardScene: SKScene {
                prevBoard[move.fromR][move.fromC] != nil,
                XiangqiEngine.applyMove(prevBoard, move: move) == board,
                let mover = pieceNodes[BoardSquare(r: move.fromR, c: move.fromC)] {
-                animateMove(move, mover: mover, audioID: moveAudioID)
+                animateMove(
+                    move,
+                    mover: mover,
+                    audioID: moveAudioID,
+                    isCheck: inCheckSide != nil
+                )
             } else {
                 awaitingMoveContact = false
                 rebuildPieces()
@@ -594,7 +599,7 @@ final class XiangqiBoardScene: SKScene {
         DispatchQueue.main.async { [weak self] in self?.onMoveContact?(id) }
     }
 
-    private func animateMove(_ move: Move, mover: PieceNode, audioID: UUID?) {
+    private func animateMove(_ move: Move, mover: PieceNode, audioID: UUID?, isCheck: Bool) {
         awaitingMoveContact = true
         let source = BoardSquare(r: move.fromR, c: move.fromC)
         let destination = BoardSquare(r: move.toR, c: move.toC)
@@ -624,9 +629,11 @@ final class XiangqiBoardScene: SKScene {
 
         let target = pointFor(r: destination.r, c: destination.c)
         let distance = Double(hypot(target.x - mover.position.x, target.y - mover.position.y) / cellSize)
-        let travel = reduceMotion ? 0.12 : min(0.36, 0.22 + 0.022 * distance)
+        let baseTravel = reduceMotion ? 0.12 : min(0.36, 0.22 + 0.022 * distance)
+        let acceleratedCheck = isCheck && !reduceMotion
+        let travel = acceleratedCheck ? baseTravel * 0.85 : baseTravel
         let slide = SKAction.move(to: target, duration: travel)
-        slide.timingMode = .easeInEaseOut
+        slide.timingMode = acceleratedCheck ? .easeIn : .easeInEaseOut
 
         let lift = elevationAction(for: mover, from: mover.elevation, to: liftedElevation,
                                    duration: min(reduceMotion ? 0.08 : 0.14, travel))

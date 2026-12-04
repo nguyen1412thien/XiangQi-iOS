@@ -468,7 +468,7 @@ final class XiangqiBoardScene: SKScene {
         let numberFont = UIFont.boldSystemFont(ofSize: cellSize * 0.24)
         for column in 0...8 {
             let x = grid.minX + CGFloat(column) * cellSize
-            let top = isFlipped ? 9 - column : column + 1
+            let top = column + 1
             label(String(top), at: CGPoint(x: x, y: grid.maxY + cellSize * 0.53),
                   font: numberFont, color: coordinateInk, outline: coordinateShadow)
             label(String(10 - top), at: CGPoint(x: x, y: grid.minY - cellSize * 0.53),

@@ -557,7 +557,7 @@ final class XiangqiBoardScene: SKScene {
 
         // Press the whole face into the board at contact, then let it recover.
         // The square anchor stays fixed and the shadow stays on the board.
-        let duration = isCheck ? (isCapture ? 0.15 : 0.13) : (isCapture ? 0.22 : 0.18)
+        let duration = isCheck ? (isCapture ? 0.185 : 0.155) : (isCapture ? 0.22 : 0.18)
         let raisedScale = 1 + 0.085 * elevation
         let poses: [(time: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat)] = [
             (0, 0.15 * elevation, raisedScale, raisedScale),
@@ -641,9 +641,9 @@ final class XiangqiBoardScene: SKScene {
         let target = pointFor(r: destination.r, c: destination.c)
         let distance = Double(hypot(target.x - mover.position.x, target.y - mover.position.y) / cellSize)
         let baseTravel = reduceMotion ? 0.12 : min(0.36, 0.22 + 0.022 * distance)
-        let travel = isCheck ? baseTravel * (reduceMotion ? 0.75 : 0.58) : baseTravel
+        let travel = isCheck ? baseTravel * (reduceMotion ? 0.86 : 0.74) : baseTravel
         let slide = SKAction.move(to: target, duration: travel)
-        slide.timingMode = isCheck && !reduceMotion ? .easeIn : .easeInEaseOut
+        slide.timingMode = .easeInEaseOut
 
         let lift = elevationAction(for: mover, from: mover.elevation, to: liftedElevation,
                                    duration: min(reduceMotion ? 0.08 : 0.14, travel))

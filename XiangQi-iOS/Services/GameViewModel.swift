@@ -316,8 +316,7 @@ final class GameViewModel {
         }
 
         // Check mate / stalemate
-        let oppLegal = XiangqiEngine.getLegalMoves(nextBoard, side: oppSide)
-        if oppLegal.isEmpty {
+        if !XiangqiEngine.hasLegalMove(nextBoard, side: oppSide) {
             finishGame(winner: movingSide, reason: oppInCheck ? "Chiếu bí" : "Hết nước đi")
         }
 
@@ -369,20 +368,27 @@ final class GameViewModel {
         let aiSide = playerSide.opposite
         let level = aiLevel
         let notes = history.map(\.notation)
-        let recentKeys = history.suffix(12).map { XiangqiAI.boardKey($0.boardAfter, turn: $0.side.opposite) }
+        let recentHistory = Array(history.suffix(12))
 
         aiTask?.cancel()
         aiTask = Task.detached(priority: .userInitiated) {
-            // Brief natural delay so user sees their own move settle
-            try? await Task.sleep(for: .milliseconds(220))
+            let moveStart = ContinuousClock.now
+            // Yield briefly so the player's move animation frame starts immediately
+            try? await Task.sleep(for: .milliseconds(50))
             if Task.isCancelled { return }
             let move = XiangqiAI.shared.chooseBestMove(
                 board: boardSnap,
                 aiSide: aiSide,
                 level: level,
                 historyNotations: notes,
-                recentPositions: recentKeys
+                recentHistory: recentHistory
             )
+            // Wait for the player's move flight + landing animation to finish before applying AI's move
+            let elapsed = moveStart.duration(to: .now)
+            let minDelay = Duration.milliseconds(560)
+            if elapsed < minDelay {
+                try? await Task.sleep(for: minDelay - elapsed)
+            }
             await MainActor.run {
                 guard !Task.isCancelled, self.mode == .ai, !self.gameOver else { return }
                 self.isAIThinking = false
@@ -735,16 +741,16 @@ final class GameViewModel {
         await refreshPvpRoom()
     }
 
+    func suspendPvpRoom() {
+        if mode == .pvp { pvpService.disconnectStream() }
+    }
+
     private func refreshPvpRoom() async {
         guard mode == .pvp, let id = pvpRoomId else { return }
         let session = roomSession
         guard let room = try? await pvpService.fetchRoom(roomId: id),
               !Task.isCancelled, roomSession == session else { return }
         applyPvpRoomState(room)
-    func suspendPvpRoom() {
-        if mode == .pvp { pvpService.disconnectStream() }
-    }
-
     }
 
     func leavePvpRoom() {

@@ -208,6 +208,19 @@ enum XiangqiEngine {
         return legal
     }
 
+    static func hasLegalMove(_ board: [[Piece?]], side: Side) -> Bool {
+        for r in 0..<rows {
+            for c in 0..<cols where board[r][c]?.side == side {
+                if getPseudoMovesForPiece(board, r: r, c: c).contains(where: { move in
+                    !isInCheck(applyMove(board, move: move), side: side)
+                }) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     static func getLegalMovesForSquare(_ board: [[Piece?]], r: Int, c: Int) -> [Move] {
         guard let p = board[r][c] else { return [] }
         return getPseudoMovesForPiece(board, r: r, c: c).filter { m in

@@ -1,6 +1,13 @@
 # Thiết kế âm thanh XiangQi-iOS
 
-Dùng phần yêu cầu chung kèm **một dòng trong bảng** để tạo từng clip riêng. Bốn chủ đề hiện dùng hai nhóm âm tổng hợp trong app. Các prompt dưới đây định hướng bộ âm riêng cho từng chủ đề.
+Tài liệu này lưu prompt và ghi chú nguồn cho bốn chủ đề âm thanh ban đầu. Đây
+không phải danh mục đầy đủ của audio runtime. Chủ đề Vân Gỗ được thêm sau và
+hiện chưa có prompt hay hồ sơ nguồn asset được xác minh. Quy tắc runtime hiện
+tại nằm trong [sound-bible.md](sound-bible.md); các bản thử lưu ở
+`Previews/`.
+
+Dùng phần yêu cầu chung kèm **một dòng trong bảng** để tạo từng clip riêng cho
+bốn chủ đề ban đầu.
 
 ## Yêu cầu chung cho mọi prompt
 
@@ -13,11 +20,34 @@ Dùng phần yêu cầu chung kèm **một dòng trong bảng** để tạo từ
 | **Bản Đồ Cổ (Giấy Da)** · `paper-map` | A dry parchment flick as a small token lifts. | A small wooden token slides briefly over parchment and lands with a muted tap. | A firmer token strike with a single tight parchment crinkle underneath. | **Win:** Three rising, light guqin plucks with a clean resolve. **Loss:** Two descending damped string plucks. |
 | **Hầm Ngục Tối (Pixel)** · `nulltale` | One quiet 8-bit menu blip. | One short 8-bit click. | A short, sharp 8-bit hit. | **Win:** Three rising low chiptune notes with a clear final pitch. **Loss:** Two descending chiptune notes that decay quickly. |
 
+## Vân Gỗ · `wood-grain`
+
+Runtime hiện có các tệp `wood-grain_select.wav`, `wood-grain_move.wav`,
+`wood-grain_capture.wav`, `wood-grain_capture_check.wav`,
+`wood-grain_start.wav`, `wood-grain_win.wav`, `wood-grain_loss.wav`,
+`wood-grain_draw.wav` và `wood-grain_invalid.wav` trong
+`XiangQi-iOS/Resources/Audio/wood-grain/`. Chưa có prompt được duyệt hoặc hồ sơ
+nguồn/giấy phép cho bộ này. Không suy luận xuất xứ từ tên file; cần xác minh
+trước khi thay thế, chỉnh sửa hoặc phân phối lại. Định hướng âm thanh hiện tại
+được ghi trong [sound-bible.md](sound-bible.md).
+
 ## Chiếu tướng · 将军
 
-Dùng chung một câu **“将军！” (jiāngjūn)** bằng tiếng Phổ thông cho cả bốn chủ đề. Luật của Liên đoàn Cờ tướng châu Á ghi nhận đây là cách người chơi báo nước chiếu. [Asian Xiangqi Federation](https://www.asianxiangqi.org/English/AXF_rules_Eng.pdf#page=2)
+Dùng chung một câu **“将军！” (jiāngjūn)** bằng tiếng Phổ thông cho các chủ đề.
+Luật của Liên đoàn Cờ tướng châu Á ghi nhận đây là cách người chơi báo nước
+chiếu. [Asian Xiangqi Federation](https://www.asianxiangqi.org/English/AXF_rules_Eng.pdf#page=2)
 
-**Mẫu giọng thật** khoảng 1,3 giây, giọng nữ của Yue Tan từ dự án Shtooka. Trang nguồn có trình phát và tệp Ogg gốc. Giấy phép CC BY-SA 3.0 US. Nếu dùng bản ghi hoặc bản chỉnh sửa, ghi công Yue Tan, dẫn nguồn và giấy phép, ghi rõ thay đổi nếu có, và giữ giấy phép tương thích cho bản chỉnh sửa. [Nghe và tải Zh-jiangjun.ogg](https://commons.wikimedia.org/wiki/File:Zh-jiangjun.ogg) · [CC BY-SA 3.0 US](https://creativecommons.org/licenses/by-sa/3.0/us/)
+**Mẫu preview lịch sử:** bản ghi khoảng 1,3 giây của Yue Tan từ dự án Shtooka.
+Thông tin nguồn và giấy phép áp dụng cho bản ghi này và các bản chỉnh sửa của
+nó, không mặc nhiên áp dụng cho các giọng hiện có trong app.
+[Nghe và tải Zh-jiangjun.ogg](https://commons.wikimedia.org/wiki/File:Zh-jiangjun.ogg) ·
+[CC BY-SA 3.0 US](https://creativecommons.org/licenses/by-sa/3.0/us/)
+
+**Nguồn giọng runtime chưa được đối chiếu:** phần ghi công trong app nói hai
+giọng `check_zh_cn` và `check_zh_cn_alt` do người dùng cung cấp từ tài nguyên
+Tencent QQ, trong khi tài liệu cũ gắn một số bản với Yue Tan/Shtooka. Không
+khẳng định hai nguồn này là cùng một bản ghi. Cần xác minh từng file gốc và
+giấy phép trước khi cập nhật attribution hoặc phân phối lại.
 
 **Prompt thu âm hoặc tạo giọng**
 
@@ -51,3 +81,9 @@ Các mẫu vào trận, đi quân và ăn quân được cắt đầu/đuôi, c�
 - Thắng dùng [Perfect Gong của qubodup](https://freesound.org/people/qubodup/sounds/160513/), CC BY 4.0, dựa trên hai bản thu của Benboncan ([62588](https://freesound.org/people/Benboncan/sounds/62588/) và [62587](https://freesound.org/people/Benboncan/sounds/62587/)).
 - Thua dùng [Vibraphone Sting của nomiqbomi](https://freesound.org/people/nomiqbomi/sounds/578406/), CC0.
 - Các bản tích hợp được cắt đầu và đuôi, làm mờ hai mép, cân mức và xuất WAV PCM mono 44,1 kHz.
+
+### Vân Gỗ
+
+Bộ runtime có đủ cue chọn, đi, ăn, ăn-chiếu, bắt đầu, thắng, thua, hòa và nước
+đi không hợp lệ. Nguồn, giấy phép và prompt tạo bộ này chưa được xác minh; xem
+`XiangQi-iOS/Resources/Audio/wood-grain/` và không gán nguồn từ các chủ đề khác.

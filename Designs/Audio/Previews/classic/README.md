@@ -1,6 +1,10 @@
 # Âm thanh Cổ điển (Gỗ 2D)
 
-Các bản mẫu đều là WAV PCM mono, 44,1 kHz, 16-bit.
+> Thư mục này lưu bản preview thử nghiệm, không phải danh mục audio runtime.
+> Các file đang chạy trong app nằm tại `XiangQi-iOS/Resources/Audio/classic/`;
+> chúng có thể khác các mẫu bên dưới.
+
+Các bản preview đều là WAV PCM mono, 44,1 kHz, 16-bit.
 
 | Tệp | Thời lượng | Nội dung |
 | --- | ---: | --- |

@@ -1,6 +1,13 @@
-# Hầm Ngục Tối (Pixel)
+# Hầm Ngục Tối (Nulltale)
 
-Năm hiệu ứng được tổng hợp riêng theo [bộ prompt âm thanh](../../audio-prompts.md), bằng cộng hưởng tắt dần, nhiễu ngắn và các họa âm synth. Các hiệu ứng này không dùng bản ghi hay mẫu âm bên ngoài.
+> Thư mục này lưu bản preview thử nghiệm, không phải danh mục audio runtime.
+> Các file đang chạy trong app nằm tại `XiangQi-iOS/Resources/Audio/nulltale/`;
+> chúng có thể khác các mẫu bên dưới.
+
+Năm hiệu ứng preview được tổng hợp riêng theo
+[bộ prompt âm thanh](../../audio-prompts.md), bằng cộng hưởng tắt dần, nhiễu
+ngắn và các họa âm synth. Các hiệu ứng này không dùng bản ghi hay mẫu âm bên
+ngoài.
 
 | Tệp | Thời lượng | Âm thanh |
 | --- | ---: | --- |

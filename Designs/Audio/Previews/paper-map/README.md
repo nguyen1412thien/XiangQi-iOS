@@ -1,6 +1,12 @@
 # Bản Đồ Cổ (Giấy Da)
 
-Năm hiệu ứng được tổng hợp riêng cho bản mẫu từ dòng `paper-map` trong [bộ prompt](../../audio-prompts.md), không dùng bản thu hay mẫu âm thanh bên ngoài.
+> Thư mục này lưu bản preview thử nghiệm, không phải danh mục audio runtime.
+> Các file đang chạy trong app nằm tại `XiangQi-iOS/Resources/Audio/paper-map/`;
+> chúng có thể khác các mẫu bên dưới.
+
+Năm hiệu ứng preview được tổng hợp riêng từ dòng `paper-map` trong
+[bộ prompt](../../audio-prompts.md), không dùng bản thu hay mẫu âm thanh bên
+ngoài.
 
 | Tệp | Thời lượng | Âm thanh |
 | --- | ---: | --- |

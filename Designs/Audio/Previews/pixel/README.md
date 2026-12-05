@@ -12,9 +12,12 @@ Các WAV trong thư mục preview này là bản thử nghiệm cũ, không ph�
 | Ăn quân | `pixel_capture.wav` | 0,350 giây | [Stone Hit — CamoMano](https://freesound.org/people/CamoMano/sounds/431019/), CC0 |
 | Thắng | `pixel_win.wav` | 2,138 giây | [Perfect Gong — qubodup](https://freesound.org/people/qubodup/sounds/160513/), CC BY 4.0 |
 | Thua | `pixel_loss.wav` | 1,995 giây | [Vibraphone Sting — nomiqbomi](https://freesound.org/people/nomiqbomi/sounds/578406/), CC0 |
-| Chiếu tướng | `check_zh_cn.wav` | 0,535 giây | [Bản thu Yue Tan](https://commons.wikimedia.org/wiki/File:Zh-jiangjun.ogg), CC BY-SA 3.0 US |
+| Chiếu tướng | `check_zh_cn.wav` | 0,535 giây | Nguồn runtime chưa được xác minh: ghi chú cũ nêu Yue Tan; phần ghi công trong app nêu tài nguyên Tencent QQ. |
 
-Các mẫu đã được cắt/xử lý và xuất WAV PCM mono 44,1 kHz. Thông tin ghi công và giấy phép cũng có trong mục **Cài đặt → Ghi công âm thanh**.
+Các mẫu đã được cắt/xử lý và xuất WAV PCM mono 44,1 kHz. Phần ghi công trong
+app và ghi chú lịch sử ở tài liệu này đang mâu thuẫn về nguồn giọng runtime;
+xem [audio-prompts.md](../../audio-prompts.md) trước khi xác nhận nguồn hoặc
+giấy phép.
 
 ## Preview thử nghiệm cũ (không đóng gói trong app)
 

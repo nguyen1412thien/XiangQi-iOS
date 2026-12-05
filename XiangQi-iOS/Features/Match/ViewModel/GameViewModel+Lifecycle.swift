@@ -14,6 +14,7 @@ extension GameViewModel {
 
         if self.mode != .pvp { gameSession = UUID() }
         winStreakBeforeGameOver = nil
+        isCoachTyping = false
 
         board = XiangqiEngine.createInitialBoard()
         turn = .red
@@ -138,6 +139,43 @@ extension GameViewModel {
         }
 
         if mode == .ai && !gameOver && !isRemoteOrAI {
+            // Evaluate move quality for coach reaction in background
+            let session = gameSession
+            let prevNotes = history.dropLast().map(\.notation)
+            let apiKey = geminiApiKey
+            let pSide = playerSide
+            let histSnap = history
+            let turnSnap = turn
+            let boardSnap = board
+
+            Task.detached(priority: .utility) {
+                let eval = XiangqiAI.shared.evaluateMoveQuality(
+                    boardBefore: boardBefore,
+                    actualMove: move,
+                    playerSide: movingSide,
+                    historyNotations: prevNotes
+                )
+                if eval.drop >= 240, let best = eval.bestMove {
+                    let bestNote = XiangqiEngine.toNotation(boardBefore: boardBefore, move: best)
+                    if bestNote != notation {
+                        let reaction = await XiangqiCoach.reactToBadMove(
+                            actualNotation: notation,
+                            bestNotation: bestNote,
+                            drop: eval.drop,
+                            board: boardSnap,
+                            turn: turnSnap,
+                            history: histSnap,
+                            playerSide: pSide,
+                            apiKey: apiKey
+                        )
+                        await MainActor.run {
+                            guard self.mode == .ai, self.gameSession == session else { return }
+                            self.appendChat(sender: .coach, text: reaction)
+                        }
+                    }
+                }
+            }
+
             if turn != playerSide {
                 triggerAIMove()
             }

@@ -12,7 +12,7 @@ struct MatchView: View {
     @State var showsRematchChoices = false
 
     enum Panel: String, Identifiable {
-        case aiSetup, moves, saves
+        case aiSetup, coach, moves, saves
         var id: Self { self }
     }
 
@@ -94,6 +94,13 @@ struct MatchView: View {
                     inGame = true
                     sheet = nil
                 }
+            case .coach:
+                CoachChatSheet()
+                    .onAppear {
+                        vm.isChatOpen = true
+                        vm.unreadChatCount = 0
+                    }
+                    .onDisappear { vm.isChatOpen = false }
             case .moves:
                 MoveHistorySheet()
             case .saves:

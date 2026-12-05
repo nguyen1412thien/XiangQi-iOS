@@ -21,6 +21,9 @@ final class GameViewModel {
     var sidePreference: SidePreference {
         didSet { UserDefaults.standard.set(sidePreference.rawValue, forKey: "xiangqi_side_pref") }
     }
+    var geminiApiKey: String {
+        didSet { UserDefaults.standard.set(geminiApiKey, forKey: "xiangqi_gemini_key") }
+    }
     var winStreak: Int {
         didSet { UserDefaults.standard.set(winStreak, forKey: "xiangqi_win_streak") }
     }
@@ -92,6 +95,16 @@ final class GameViewModel {
     var isAutoReplaying: Bool = false
     var autoReplayTask: Task<Void, Never>?
 
+    // Coach & Chat
+    var chatMessages: [ChatMessage] = [
+        ChatMessage(
+            sender: .coach,
+            text: "Chào bạn! Cứ đánh cờ trên bàn gỗ nhé — bạn có thể hỏi mình bất cứ lúc nào như **\"Gợi ý nước đi\"**, **\"Đánh giá thế cờ\"**, hoặc hỏi về **Pháo đầu, Bình phong mã...**"
+        )
+    ]
+    var isCoachTyping: Bool = false
+    var unreadChatCount: Int = 0
+    var isChatOpen = false
 
     // Saved Games
     var savedGames: [SavedGame] = []
@@ -157,6 +170,8 @@ final class GameViewModel {
 
         let sideRaw = UserDefaults.standard.string(forKey: "xiangqi_side_pref") ?? SidePreference.random.rawValue
         self.sidePreference = SidePreference(rawValue: sideRaw) ?? .random
+
+        self.geminiApiKey = UserDefaults.standard.string(forKey: "xiangqi_gemini_key") ?? ""
 
         self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
 

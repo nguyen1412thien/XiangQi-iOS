@@ -42,6 +42,11 @@ extension MatchView {
             toolbarButton("Biên bản", icon: "list.number") {
                 sheet = .moves
             }
+            if vm.mode != .local {
+                toolbarButton(vm.mode == .pvp ? "Chat" : "Cố vấn", icon: vm.mode == .pvp ? "bubble.left.and.bubble.right" : "sparkles",
+                              badge: vm.unreadChatCount) { sheet = .coach }
+                    .accessibilityHint(vm.mode == .pvp ? Text("Mở chat PvP") : Text("Mở cố vấn"))
+            }
             toolbarButton("Đầu hàng", icon: "flag.fill", foreground: accent) { confirmation = .resign }
                 .disabled(vm.gameOver)
         }

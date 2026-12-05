@@ -1,0 +1,148 @@
+import SwiftUI
+
+struct CoachChatSheet: View {
+    @Environment(GameViewModel.self) private var vm
+    @Environment(\.dismiss) private var dismiss
+    @State private var inputText = ""
+
+    private enum ScrollTarget { case latest }
+
+    private let coachChips = [
+        "Gợi ý nước đi",
+        "Đánh giá thế cờ",
+        "Nước vừa rồi ổn không?",
+        "Pháo đầu là gì?"
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(vm.chatMessages) { message in
+                            chatBubble(message)
+                        }
+                        if vm.isCoachTyping {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("Huấn luyện viên đang phân tích…")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Color.clear.frame(height: 1)
+                            .id(ScrollTarget.latest)
+                            .accessibilityHidden(true)
+                    }
+                    .padding()
+                }
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .scrollDismissesKeyboard(.never)
+                .onChange(of: vm.chatMessages.last?.id) {
+                    proxy.scrollTo(ScrollTarget.latest, anchor: .bottom)
+                }
+                .onChange(of: vm.isCoachTyping) {
+                    if vm.isCoachTyping {
+                        proxy.scrollTo(ScrollTarget.latest, anchor: .bottom)
+                    }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    composer
+                }
+            }
+            .navigationTitle("Huấn Luyện Viên")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Đóng")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationContentInteraction(.scrolls)
+    }
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(coachChips, id: \.self) { chip in
+                        Button(chip) {
+                            vm.sendChatMessage(chip)
+                        }
+                            .font(.caption.weight(.medium))
+                            .buttonStyle(.glass)
+                            .disabled(vm.isCoachTyping)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+
+            HStack(spacing: 8) {
+                TextField(
+                    "Hỏi về thế cờ…",
+                    text: $inputText, axis: .vertical
+                )
+                .lineLimit(1...4)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .glassEffect(.regular, in: .capsule)
+
+                Button(action: send) {
+                    Label("Gửi", systemImage: "arrow.up")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 28, minHeight: 28)
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .disabled(inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(.horizontal, 12)
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func send() {
+        let message = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else { return }
+        inputText = ""
+        vm.sendChatMessage(message)
+    }
+
+    @ViewBuilder
+    private func chatBubble(_ msg: ChatMessage) -> some View {
+        let isUser = msg.sender == .user
+        HStack {
+            if isUser { Spacer(minLength: 40) }
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
+                Text(.init(msg.text))
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        isUser
+                            ? AnyShapeStyle(vm.visualTheme.accentColor.opacity(0.35))
+                            : AnyShapeStyle(.ultraThinMaterial)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                if msg.suggestedMove != nil {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Label("Xem mũi tên trên bàn cờ", systemImage: "arrow.up.right.circle")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+            if !isUser { Spacer(minLength: 40) }
+        }
+    }
+}

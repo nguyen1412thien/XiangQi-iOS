@@ -221,7 +221,7 @@
 				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "XiangQi-Info.plist";
+				INFOPLIST_FILE = "Config/XiangQi-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Cờ Tướng";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.board-games";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -253,7 +253,7 @@
 				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "XiangQi-Info.plist";
+				INFOPLIST_FILE = "Config/XiangQi-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Cờ Tướng";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.board-games";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

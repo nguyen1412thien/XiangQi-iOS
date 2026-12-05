@@ -6,7 +6,7 @@ struct XiangQiApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            MatchView()
                 .environment(vm)
         }
     }

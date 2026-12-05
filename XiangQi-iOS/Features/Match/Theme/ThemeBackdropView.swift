@@ -63,8 +63,8 @@ struct ThemeBackdropView: View {
     private var themeImage: UIImage? {
         switch theme {
         case .classic: return nil
-        case .pixel: return AssetLoader.uiImage(named: "pixel-bg", ext: "jpg", subdirectory: "Assets")
-        case .paperMap: return AssetLoader.uiImage(named: "map-bg", ext: "jpg", subdirectory: "Assets")
+        case .pixel: return AssetLoader.uiImage(named: "pixel-bg", ext: "jpg", subdirectory: "Assets/pixel")
+        case .paperMap: return AssetLoader.uiImage(named: "map-bg", ext: "jpg", subdirectory: "Assets/paper-map")
         case .nulltale: return nil
         }
     }

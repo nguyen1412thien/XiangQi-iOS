@@ -342,7 +342,8 @@ final class XiangqiBoardScene: SKScene {
     private func drawSurfaceTexture(in panel: CGRect, radius: CGFloat) {
         let stone = currentTheme == .pixel
         let name = stone ? "pixel-board" : "map-board"
-        guard let texture = AssetLoader.texture(named: name, ext: "jpg", subdirectory: "Assets") else { return }
+        let directory = stone ? "Assets/pixel" : "Assets/paper-map"
+        guard let texture = AssetLoader.texture(named: name, ext: "jpg", subdirectory: directory) else { return }
         texture.filteringMode = .nearest
         let crop = SKCropNode()
         let mask = SKShapeNode(rect: panel, cornerRadius: radius)
@@ -851,7 +852,8 @@ final class XiangqiBoardScene: SKScene {
 
     private func texturedDiscTexture(named name: String, rimColor: UIColor, baseColor: UIColor) -> SKTexture? {
         if let cached = texturedDiscs[name] { return cached }
-        guard let source = AssetLoader.uiImage(named: name, ext: "jpg", subdirectory: "Assets") else { return nil }
+        let directory = currentTheme == .pixel ? "Assets/pixel" : "Assets/paper-map"
+        guard let source = AssetLoader.uiImage(named: name, ext: "jpg", subdirectory: directory) else { return nil }
         let size = CGSize(width: 128, height: 128)
         let image = UIGraphicsImageRenderer(size: size).image { renderer in
             let ctx = renderer.cgContext

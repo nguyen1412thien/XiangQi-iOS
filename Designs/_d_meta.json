@@ -6,7 +6,7 @@
     "ios-preview": {
       "versions": [
         {
-          "path": "ios-preview.html",
+          "path": "Interface/ios-preview.html",
           "createdAt": "2026-12-03T15:48:53.514Z",
           "status": "needs-review"
         }

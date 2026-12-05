@@ -47,6 +47,15 @@ extension MatchView {
 
     @ViewBuilder
     var gameOverActions: some View {
+        Button {
+            vm.jumpToReplay(vm.history.count)
+        } label: {
+            gameOverButtonLabel("Xem lại", fillsWidth: true)
+        }
+        .buttonStyle(.glass)
+        .disabled(vm.history.isEmpty)
+        .accessibilityHint(vm.history.isEmpty ? Text("Ván này chưa có nước đi") : Text(""))
+
         Button(action: requestNewGame) {
             gameOverButtonLabel("Ván mới", fillsWidth: true)
         }

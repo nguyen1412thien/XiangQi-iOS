@@ -12,6 +12,7 @@ extension MatchView {
                             VStack(spacing: 12) {
                                 statusGlassPill
                                 aiStats
+                                replayControls
                             }
                         }
                         .frame(width: min(350, size.width * 0.45))
@@ -24,6 +25,7 @@ extension MatchView {
                             boardArea.frame(height: min(size.width * 1.12, 580))
                                 .padding(.horizontal, -6.5)
                                 .offset(y: 18)
+                            replayControls
                         }
                     }
                 } else {
@@ -33,6 +35,7 @@ extension MatchView {
                         boardArea
                             .padding(.horizontal, -6.5)
                             .offset(y: 18)
+                        replayControls
                     }
                 }
             }
@@ -80,11 +83,19 @@ extension MatchView {
             undoMoves: vm.undoMoves,
             undoMoveAudioID: vm.undoMoveAudioID,
             onMoveContact: { vm.playMoveAudio(id: $0) },
-            onUndoMoveContact: { _ in },
+            onUndoMoveContact: { vm.playUndoMoveAudio(id: $0) },
             onSquareTapped: { vm.handleSquareTap(r: $0, c: $1) }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+    }
+
+    var replayControls: some View {
+        let isVisible = vm.replayIndex != nil
+        return ReplayControls()
+            .opacity(isVisible ? 1 : 0)
+            .allowsHitTesting(isVisible)
+            .accessibilityHidden(!isVisible)
     }
 
     // MARK: - Status Pill

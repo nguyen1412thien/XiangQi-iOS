@@ -33,6 +33,15 @@ extension MatchView {
 
     var gameToolbarButtons: some View {
         HStack(spacing: 0) {
+            if vm.mode != .pvp {
+                toolbarButton("Lùi", icon: "chevron.backward") {
+                    vm.undoLastMove()
+                }
+                .disabled(!vm.canUndoMove)
+            }
+            toolbarButton("Biên bản", icon: "list.number") {
+                sheet = .moves
+            }
             toolbarButton("Đầu hàng", icon: "flag.fill", foreground: accent) { confirmation = .resign }
                 .disabled(vm.gameOver)
         }
@@ -71,6 +80,7 @@ extension MatchView {
                 showsRematchChoices = false
                 vm.startNewGame(mode: .ai)
             } else {
+                vm.jumpToReplay(nil)
                 showsRematchChoices = true
             }
         } else {
@@ -83,6 +93,7 @@ extension MatchView {
     }
 
     func returnToMainMenu() {
+        vm.stopAutoReplay()
         inGame = false
     }
 

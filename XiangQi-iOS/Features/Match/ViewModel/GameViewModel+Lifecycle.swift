@@ -7,6 +7,7 @@ extension GameViewModel {
         aiTask?.cancel()
         aiTask = nil
         aiRequestID = nil
+        stopAutoReplay()
         if let newMode = mode {
             self.mode = newMode
         }

@@ -117,6 +117,7 @@ final class GameViewModel {
 
     private var roomSession = UUID()
     private var gameSession = UUID()
+    private var coachRequestID: UUID?
     private var pvpSeat: PvPSeat?
     private var handledRematchOffers: Set<String> = []
     private var rematchRequestID: UUID?
@@ -659,6 +660,81 @@ final class GameViewModel {
         }
     }
 
+    func sendPrivateCoachPrompt(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard mode == .pvp, !trimmed.isEmpty, !isCoachTyping else { return }
+
+        let session = gameSession
+        let roomSession = self.roomSession
+        let requestID = UUID()
+        coachRequestID = requestID
+        appendChat(sender: .user, text: trimmed)
+        isCoachTyping = true
+        coachHighlightMove = nil
+
+        let boardSnap = board
+        let turnSnap = turn
+        let histSnap = history
+        let pSide = playerSide
+        let isOver = gameOver
+        let key = geminiApiKey
+        let lower = trimmed.lowercased()
+        let isMoveSuggestion = lower.contains("gợi ý") || lower.contains("goi y")
+            || lower.contains("đi đâu") || lower.contains("nên đi")
+        let localReplyTask = key.isEmpty || !isMoveSuggestion ? nil : Task.detached(priority: .userInitiated) {
+            XiangqiCoach.localAnswer(
+                lower: lower,
+                board: boardSnap,
+                turn: turnSnap,
+                history: histSnap,
+                playerSide: pSide,
+                gameOver: isOver
+            )
+        }
+
+        Task {
+            let reply: XiangqiCoach.CoachReply
+            if let localReplyTask {
+                let geminiReply = await XiangqiCoach.answerQuestion(
+                    userText: trimmed,
+                    board: boardSnap,
+                    turn: turnSnap,
+                    history: histSnap,
+                    playerSide: pSide,
+                    gameOver: isOver,
+                    apiKey: key
+                )
+                let localReply = await localReplyTask.value
+                if geminiReply.highlightMove == nil, let suggestedMove = localReply.highlightMove {
+                    reply = XiangqiCoach.CoachReply(text: localReply.text, highlightMove: suggestedMove)
+                } else {
+                    reply = geminiReply
+                }
+            } else {
+                reply = await XiangqiCoach.answerQuestion(
+                    userText: trimmed,
+                    board: boardSnap,
+                    turn: turnSnap,
+                    history: histSnap,
+                    playerSide: pSide,
+                    gameOver: isOver,
+                    apiKey: key
+                )
+            }
+
+            guard self.mode == .pvp, self.gameSession == session, self.roomSession == roomSession,
+                  self.coachRequestID == requestID else { return }
+            self.coachRequestID = nil
+            self.isCoachTyping = false
+
+            let positionUnchanged = self.board == boardSnap && self.turn == turnSnap
+                && self.history == histSnap && self.gameOver == isOver
+            let currentSuggestion = positionUnchanged ? reply.highlightMove : nil
+            self.coachHighlightMove = currentSuggestion
+            self.appendChat(sender: .coach, text: reply.text, suggestedMove: currentSuggestion)
+        }
+    }
+
     func sendChatMessage(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -963,6 +1039,8 @@ final class GameViewModel {
 
     private func resetPvpGameRequests() {
         gameSession = UUID()
+        coachRequestID = nil
+        isCoachTyping = false
         resetPvpMoveRequest()
         if let pendingPvpChat {
             chatMessages.removeAll { $0.id == pendingPvpChat.id }

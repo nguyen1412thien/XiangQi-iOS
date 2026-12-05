@@ -16,9 +16,9 @@ struct CoachChatSheet: View {
     ]
 
     private let pvpChips = [
-        "Chúc bạn chơi vui!",
-        "Nước hay đấy!",
-        "Đánh ván mới nhé!"
+        "Gợi ý nước đi",
+        "Đánh giá thế cờ",
+        "Nước đi vừa rồi ổn không?"
     ]
 
     var body: some View {
@@ -29,7 +29,7 @@ struct CoachChatSheet: View {
                         ForEach(vm.chatMessages) { message in
                             chatBubble(message)
                         }
-                        if vm.isCoachTyping && vm.mode != .pvp {
+                        if vm.isCoachTyping {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
                                 Text("Huấn luyện viên đang phân tích…")
@@ -92,11 +92,15 @@ struct CoachChatSheet: View {
                     ForEach(vm.mode == .pvp ? pvpChips : coachChips, id: \.self) { chip in
                         Button(chip) {
                             submittedText = nil
-                            vm.sendChatMessage(chip)
+                            if vm.mode == .pvp {
+                                vm.sendPrivateCoachPrompt(chip)
+                            } else {
+                                vm.sendChatMessage(chip)
+                            }
                         }
                             .font(.caption.weight(.medium))
                             .buttonStyle(.glass)
-                            .disabled(isSending)
+                            .disabled(isSending || vm.isCoachTyping)
                     }
                 }
                 .padding(.horizontal, 12)

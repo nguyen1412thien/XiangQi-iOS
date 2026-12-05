@@ -57,9 +57,7 @@ extension MatchView {
     func modeButton(_ mode: GameMode, title: String, subtitle: String, icon: String) -> some View {
         Button {
             switch mode {
-            case .ai:
-                vm.startNewGame(mode: .ai)
-                inGame = true
+            case .ai: sheet = .aiSetup
             case .pvp: break
             case .local:
                 vm.startNewGame(mode: .local)

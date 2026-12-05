@@ -41,6 +41,12 @@ extension GameViewModel {
         if self.mode == .ai {
             if let preferredSide {
                 playerSide = preferredSide
+            } else {
+                switch sidePreference {
+                case .random: playerSide = Bool.random() ? .red : .black
+                case .red: playerSide = .red
+                case .black: playerSide = .black
+                }
             }
             if turn != playerSide {
                 triggerAIMove()

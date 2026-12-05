@@ -18,6 +18,9 @@ final class GameViewModel {
     var aiLevel: Int {
         didSet { UserDefaults.standard.set(aiLevel, forKey: "xiangqi_ai_level") }
     }
+    var sidePreference: SidePreference {
+        didSet { UserDefaults.standard.set(sidePreference.rawValue, forKey: "xiangqi_side_pref") }
+    }
     var winStreak: Int {
         didSet { UserDefaults.standard.set(winStreak, forKey: "xiangqi_win_streak") }
     }
@@ -148,6 +151,9 @@ final class GameViewModel {
 
         let lvl = UserDefaults.standard.integer(forKey: "xiangqi_ai_level")
         self.aiLevel = lvl > 0 ? lvl : 5
+
+        let sideRaw = UserDefaults.standard.string(forKey: "xiangqi_side_pref") ?? SidePreference.random.rawValue
+        self.sidePreference = SidePreference(rawValue: sideRaw) ?? .random
 
         self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
 

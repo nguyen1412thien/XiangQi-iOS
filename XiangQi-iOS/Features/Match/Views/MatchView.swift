@@ -7,9 +7,14 @@ struct MatchView: View {
     @Environment(\.scenePhase) var scenePhase
 
     @State var inGame = false
+    @State var sheet: Panel?
     @State var confirmation: Confirmation?
     @State var showsRematchChoices = false
 
+    enum Panel: String, Identifiable {
+        case aiSetup
+        var id: Self { self }
+    }
 
     enum Confirmation: String, Identifiable {
         case resign, newGame, mainMenu
@@ -79,6 +84,18 @@ struct MatchView: View {
         }
         .tint(accent)
         .onChange(of: vm.gameOver) { showsRematchChoices = false }
+        .sheet(item: $sheet) { panel in
+            switch panel {
+            case .aiSetup:
+                AISetupSheet(level: vm.aiLevel, side: vm.sidePreference) { level, side in
+                    vm.aiLevel = level
+                    vm.sidePreference = side
+                    vm.startNewGame(mode: .ai)
+                    inGame = true
+                    sheet = nil
+                }
+            }
+        }
         .alert(
             confirmation?.title ?? "",
             isPresented: Binding(
@@ -90,7 +107,12 @@ struct MatchView: View {
             Button(action.actionTitle, role: .destructive) {
                 switch action {
                 case .resign: vm.resignGame()
-                case .newGame: vm.startNewGame()
+                case .newGame:
+                    if vm.mode == .ai {
+                        sheet = .aiSetup
+                    } else {
+                        vm.startNewGame()
+                    }
                 case .mainMenu: returnToMainMenu()
                 }
             }

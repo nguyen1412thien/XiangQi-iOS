@@ -8,11 +8,22 @@
         {
           "path": "Interface/ios-preview.html",
           "createdAt": "2026-12-03T15:48:53.514Z",
-          "status": "needs-review"
+          "status": "needs-review",
+          "subtitle": "Preview theo giao diện SwiftUI hiện tại",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          }
+        },
+        {
+          "path": "Interface/ios-preview-v1.html",
+          "createdAt": "2026-12-05T11:19:55.669Z",
+          "status": "needs-review",
+          "subtitle": "Bản cũ trước cập nhật Chat PvP và Vân Gỗ"
         }
       ]
     }
   },
   "createdAt": "2026-12-03T15:48:53.589Z",
-  "updatedAt": "2026-12-03T15:48:53.589Z"
+  "updatedAt": "2026-12-05T11:19:55.774Z"
 }

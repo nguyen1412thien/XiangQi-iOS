@@ -12,7 +12,7 @@ struct MatchView: View {
     @State var showsRematchChoices = false
 
     enum Panel: String, Identifiable {
-        case aiSetup, moves
+        case aiSetup, moves, saves
         var id: Self { self }
     }
 
@@ -96,6 +96,8 @@ struct MatchView: View {
                 }
             case .moves:
                 MoveHistorySheet()
+            case .saves:
+                SavedGamesSheet()
             }
         }
         .alert(

@@ -93,6 +93,9 @@ final class GameViewModel {
     var autoReplayTask: Task<Void, Never>?
 
 
+    // Saved Games
+    var savedGames: [SavedGame] = []
+
     var pvpRedTimeMs: Int = 0
     var pvpBlackTimeMs: Int = 0
     var pvpMoveTimeLeftMs: Int? = nil
@@ -158,6 +161,7 @@ final class GameViewModel {
         self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
 
         SoundManager.shared.theme = visualTheme
+        loadSavedGames()
     }
 
     // MARK: - Game Lifecycle

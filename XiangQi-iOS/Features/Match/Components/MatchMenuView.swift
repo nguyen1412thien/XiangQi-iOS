@@ -4,6 +4,7 @@ struct MatchMenuView: View, Equatable {
     let canStartNewGame: Bool
     let size: CGFloat
     let openMainMenu: () -> Void
+    let openSaves: () -> Void
     let startNewGame: () -> Void
 
     // The actions use the current match state when selected. Room updates only
@@ -19,6 +20,7 @@ struct MatchMenuView: View, Equatable {
                 Button("Menu", systemImage: "house", action: openMainMenu)
             }
             Section {
+                Button("Lưu", systemImage: "tray.and.arrow.down", action: openSaves)
                 Button("Ván mới", systemImage: "plus.circle", action: startNewGame)
                     .disabled(!canStartNewGame)
             }

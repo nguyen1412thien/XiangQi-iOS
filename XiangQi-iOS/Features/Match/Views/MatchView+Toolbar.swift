@@ -69,6 +69,7 @@ extension MatchView {
                     confirmation = .mainMenu
                 }
             },
+            openSaves: { sheet = .saves },
             startNewGame: requestNewGame
         )
         .equatable()

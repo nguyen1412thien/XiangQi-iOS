@@ -24,13 +24,23 @@ final class SoundManager {
         didSet {
             if !isEnabled {
                 playback.enqueue { $0.stop() }
+            } else {
+                prepareThemeClips()
             }
         }
     }
 
     var isHapticsEnabled = true
-    var theme: VisualTheme = .classic
-    var checkVoice: CheckVoice = .male
+    var theme: VisualTheme = .classic {
+        didSet { prepareThemeClips() }
+    }
+    var checkVoice: CheckVoice = .male {
+        didSet {
+            guard isEnabled else { return }
+            let name = checkVoice.rawValue
+            playback.enqueue { $0.prepare([name]) }
+        }
+    }
 
     private let playback = AudioPlayback()
 
@@ -48,13 +58,17 @@ final class SoundManager {
 
     func playMove(isCheck: Bool = false) {
         if isHapticsEnabled { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-        playThemed("move", interrupts: true, isCheckImpact: isCheck)
+        playThemed("move", stopsSelection: true, isCheckImpact: isCheck)
+    }
+
+    func playSoftMove() {
+        playThemed("move", volume: 0.35)
     }
 
     func playCapture(isCheck: Bool = false) {
         if isHapticsEnabled { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
         let event = theme == .woodGrain && isCheck ? "capture_check" : "capture"
-        playThemed(event, interrupts: true, isCheckImpact: isCheck)
+        playThemed(event, stopsSelection: true, isCheckImpact: isCheck)
     }
 
     func playInvalidMove() {
@@ -64,7 +78,7 @@ final class SoundManager {
 
     func playCheck() {
         if isHapticsEnabled { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
-        play(checkVoice.rawValue, interrupts: true)
+        play(checkVoice.rawValue)
     }
 
     func playGameStart() {
@@ -83,13 +97,48 @@ final class SoundManager {
         }
     }
 
-    private func playThemed(_ event: String, interrupts: Bool = false, isCheckImpact: Bool = false) {
-        play("\(theme.rawValue)_\(event)", interrupts: interrupts, isCheckImpact: isCheckImpact)
+    private func playThemed(
+        _ event: String,
+        interrupts: Bool = false,
+        stopsSelection: Bool = false,
+        isCheckImpact: Bool = false,
+        volume: Float = 1
+    ) {
+        play("\(theme.rawValue)_\(event)", interrupts: interrupts,
+             stopsSelection: stopsSelection, isCheckImpact: isCheckImpact, volume: volume)
     }
 
-    private func play(_ name: String, interrupts: Bool = false, isCheckImpact: Bool = false) {
+    private func prepareThemeClips() {
         guard isEnabled else { return }
-        playback.enqueue { $0.play(name, interrupts: interrupts, isCheckImpact: isCheckImpact) }
+        let themeName = theme.rawValue
+        let names = [
+            "\(themeName)_select",
+            "\(themeName)_move",
+            "\(themeName)_capture",
+            "\(themeName)_capture_check",
+            "\(themeName)_start",
+            checkVoice.rawValue
+        ]
+        playback.enqueue { $0.prepare(names) }
+    }
+
+    private func play(
+        _ name: String,
+        interrupts: Bool = false,
+        stopsSelection: Bool = false,
+        isCheckImpact: Bool = false,
+        volume: Float = 1
+    ) {
+        guard isEnabled else { return }
+        playback.enqueue {
+            $0.play(
+                name,
+                interrupts: interrupts,
+                stopsSelection: stopsSelection,
+                isCheckImpact: isCheckImpact,
+                volume: volume
+            )
+        }
     }
 }
 
@@ -97,14 +146,14 @@ final class SoundManager {
 private final class AudioPlayback: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.xiangqi.audio", qos: .userInteractive)
     private let engine = AVAudioEngine()
-    private let playerNode = AVAudioPlayerNode()
+    private let effectNodes = (0..<4).map { _ in AVAudioPlayerNode() }
     private let selectionNode = AVAudioPlayerNode()
     private let startNode = AVAudioPlayerNode()
     private let checkNode = AVAudioPlayerNode()
-    private let checkImpactNode = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
     private var isConnected = false
     private var clips: [String: AVAudioPCMBuffer] = [:]
+    private var nextEffectNodeIndex = 0
 
     func enqueue(_ action: @escaping @Sendable (AudioPlayback) -> Void) {
         queue.async { action(self) }
@@ -112,26 +161,41 @@ private final class AudioPlayback: @unchecked Sendable {
 
     func stop() {
         if isConnected {
-            playerNode.stop()
-            selectionNode.stop()
-            startNode.stop()
-            checkNode.stop()
-            checkImpactNode.stop()
+            for node in effectNodes + [selectionNode, startNode, checkNode] {
+                node.stop()
+            }
         }
     }
 
-    func play(_ name: String, interrupts: Bool, isCheckImpact: Bool) {
+    func prepare(_ names: [String]) {
+        for name in names {
+            _ = clip(named: name)
+        }
+    }
+
+    func play(_ name: String, interrupts: Bool, stopsSelection: Bool, isCheckImpact: Bool, volume: Float) {
         guard let buffer = clip(named: name) else { return }
         guard startEngineIfNeeded() else { return }
 
         let isSelection = name.hasSuffix("_select")
         let isStart = name.hasSuffix("_start")
         let isCheckVoice = CheckVoice.allCases.contains { $0.rawValue == name }
-        let node = isStart ? startNode : (isCheckVoice ? checkNode : (isSelection ? selectionNode : (isCheckImpact ? checkImpactNode : playerNode)))
+        let node: AVAudioPlayerNode
+        if isStart {
+            node = startNode
+        } else if isCheckVoice {
+            node = checkNode
+        } else if isSelection {
+            node = selectionNode
+        } else {
+            let index = effectNodes.firstIndex(where: { !$0.isPlaying }) ?? nextEffectNodeIndex
+            node = effectNodes[index]
+            nextEffectNodeIndex = (index + 1) % effectNodes.count
+        }
         if isStart { stop() }
-        else if interrupts { selectionNode.stop() }
+        else if stopsSelection { selectionNode.stop() }
         let options: AVAudioPlayerNodeBufferOptions = interrupts || isSelection ? .interrupts : []
-        if isCheckImpact { checkImpactNode.volume = 0.85 }
+        node.volume = min(max(volume, 0), 1) * (isCheckImpact ? 0.85 : 1)
         node.scheduleBuffer(buffer, at: nil, options: options, completionHandler: nil)
         if !node.isPlaying { node.play() }
     }
@@ -164,7 +228,7 @@ private final class AudioPlayback: @unchecked Sendable {
             let session = AVAudioSession.sharedInstance()
             try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
             try? session.setActive(true)
-            for node in [playerNode, selectionNode, startNode, checkNode, checkImpactNode] {
+            for node in effectNodes + [selectionNode, startNode, checkNode] {
                 engine.attach(node)
                 engine.connect(node, to: engine.mainMixerNode, format: format)
             }

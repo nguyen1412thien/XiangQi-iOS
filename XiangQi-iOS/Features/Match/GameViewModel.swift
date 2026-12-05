@@ -48,9 +48,9 @@ final class GameViewModel {
 
     // MARK: - Game State
     private var pendingMoveAudio: MoveRecord?
+    private var pendingMoveAudioRecords: [UUID: MoveRecord] = [:]
     private var pendingReplayAudio: MoveRecord?
     private var pendingUndoAudio: MoveRecord?
-    private var preplayedCheckAudioID: UUID?
     var moveAudioID: UUID? {
         replayIndex == nil ? pendingMoveAudio?.id : pendingReplayAudio?.id
     }
@@ -246,9 +246,9 @@ final class GameViewModel {
         turn = .red
         history = []
         pendingMoveAudio = nil
+        pendingMoveAudioRecords.removeAll()
         pendingReplayAudio = nil
         pendingUndoAudio = nil
-        preplayedCheckAudioID = nil
         gameOver = false
         winner = nil
         gameOverReason = ""
@@ -355,7 +355,7 @@ final class GameViewModel {
         history.append(record)
 
         pendingMoveAudio = record
-        preplayedCheckAudioID = nil
+        pendingMoveAudioRecords[record.id] = record
 
         // Check mate / stalemate
         if !XiangqiEngine.hasLegalMove(nextBoard, side: oppSide) {
@@ -472,45 +472,26 @@ final class GameViewModel {
         finishGame(winner: loseSide.opposite, reason: "Đầu hàng")
     }
 
-    func playCheckAudio(id: UUID) {
-        if replayIndex != nil {
-            guard let record = pendingReplayAudio, record.id == id,
-                  record.isCheck, record.boardAfter == displayedBoard,
-                  preplayedCheckAudioID != id else { return }
-            preplayedCheckAudioID = id
-            SoundManager.shared.playCheck()
-            return
-        }
-        guard let record = pendingMoveAudio, record.id == id, record.isCheck,
-              record.boardAfter == board,
-              preplayedCheckAudioID != id else { return }
-        preplayedCheckAudioID = id
-        SoundManager.shared.playCheck()
-    }
-
     func playMoveAudio(id: UUID) {
-        if replayIndex != nil {
-            guard let record = pendingReplayAudio, record.id == id,
-                  record.boardAfter == displayedBoard else { return }
-            let checkWasPreplayed = preplayedCheckAudioID == id
+        let record: MoveRecord
+        var isCurrentMove = false
+        if replayIndex != nil,
+           let replayRecord = pendingReplayAudio,
+           replayRecord.id == id,
+           replayRecord.boardAfter == displayedBoard {
             pendingReplayAudio = nil
-            preplayedCheckAudioID = nil
-            if record.isCheck && !checkWasPreplayed { SoundManager.shared.playCheck() }
-            if record.captured != nil {
-                SoundManager.shared.playCapture(isCheck: record.isCheck)
-            } else {
-                SoundManager.shared.playMove(isCheck: record.isCheck)
-            }
+            record = replayRecord
+        } else if let moveRecord = pendingMoveAudioRecords.removeValue(forKey: id)
+                    ?? history.first(where: { $0.id == id }) {
+            record = moveRecord
+            isCurrentMove = pendingMoveAudio?.id == id
+            if isCurrentMove { pendingMoveAudio = nil }
+        } else {
             return
         }
-        guard let record = pendingMoveAudio, record.id == id,
-              record.boardAfter == board else { return }
-        let checkWasPreplayed = preplayedCheckAudioID == id
-        pendingMoveAudio = nil
-        preplayedCheckAudioID = nil
 
         if record.isCheck {
-            if !checkWasPreplayed { SoundManager.shared.playCheck() }
+            SoundManager.shared.playCheck()
             if record.captured != nil {
                 SoundManager.shared.playCapture(isCheck: true)
             } else {
@@ -522,7 +503,7 @@ final class GameViewModel {
             SoundManager.shared.playMove()
         }
 
-        if gameOver {
+        if gameOver && isCurrentMove {
             SoundManager.shared.playGameOver(win: winner.map { $0 == playerSide })
         }
     }
@@ -560,8 +541,8 @@ final class GameViewModel {
         stopAutoReplay()
         replayIndex = nil
         pendingMoveAudio = nil
+        pendingMoveAudioRecords.removeAll()
         pendingReplayAudio = nil
-        preplayedCheckAudioID = nil
         if gameOver, mode == .ai, let winStreakBeforeGameOver {
             winStreak = winStreakBeforeGameOver
             self.winStreakBeforeGameOver = nil
@@ -594,9 +575,9 @@ final class GameViewModel {
         stopAutoReplay()
         pendingReplayAudio = nil
         pendingUndoAudio = nil
-        preplayedCheckAudioID = nil
         if idx != nil {
             pendingMoveAudio = nil
+            pendingMoveAudioRecords.removeAll()
         }
         guard !history.isEmpty else {
             replayIndex = nil
@@ -623,7 +604,7 @@ final class GameViewModel {
         pendingMoveAudio = nil
         pendingReplayAudio = nil
         pendingUndoAudio = nil
-        preplayedCheckAudioID = nil
+        pendingMoveAudioRecords.removeAll()
         if replayIndex == nil || replayIndex == history.count {
             replayIndex = 0
         }
@@ -635,7 +616,6 @@ final class GameViewModel {
                 let nextIndex = min(cur + 1, history.count)
                 if nextIndex == cur + 1 {
                     pendingReplayAudio = history[cur]
-                    preplayedCheckAudioID = nil
                 }
                 replayIndex = nextIndex
                 if replayIndex == history.count {
@@ -836,8 +816,8 @@ final class GameViewModel {
 
     func loadGame(_ save: SavedGame) {
         pendingMoveAudio = nil
+        pendingMoveAudioRecords.removeAll()
         pendingUndoAudio = nil
-        preplayedCheckAudioID = nil
         winStreakBeforeGameOver = nil
         aiTask?.cancel()
         stopAutoReplay()
@@ -1180,7 +1160,7 @@ final class GameViewModel {
             inCheckSide = XiangqiEngine.isInCheck(board, side: turn) ? turn : nil
             if !gameChanged, !legacyRestart, rebuiltHistory.count > previousHistory.count, let last = rebuiltHistory.last {
                 pendingMoveAudio = replayIndex == nil ? last : nil
-                preplayedCheckAudioID = nil
+                if replayIndex == nil { pendingMoveAudioRecords[last.id] = last }
             }
         }
 

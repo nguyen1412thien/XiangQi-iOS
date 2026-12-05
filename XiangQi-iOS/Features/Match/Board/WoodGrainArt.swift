@@ -15,12 +15,13 @@ enum WoodGrainArt {
         case revealBlack = "open_black"
 
         var duration: TimeInterval {
+            // Match the source Spine clip timing used by the wood-grain assets.
             switch self {
             case .rest: 0
-            case .lift: 0.23
-            case .land: 0.37
-            case .capture: 0.43
-            case .revealRed, .revealBlack: 0.46
+            case .lift: 0.15
+            case .land: 0.22
+            case .capture: 0.32
+            case .revealRed, .revealBlack: 0.48
             }
         }
 
@@ -47,6 +48,18 @@ enum WoodGrainArt {
 
     static func texture(_ name: String) -> SKTexture? {
         AssetLoader.texture(named: name, ext: "png", subdirectory: directory)
+    }
+
+    static func preloadRevealTextures(completion: @escaping @MainActor @Sendable () -> Void) {
+        let names = Set([Pose.revealRed, .revealBlack].flatMap { pose in
+            clips[pose.rawValue, default: []].map(\.base)
+        })
+        let textures = names.compactMap(texture)
+        SKTexture.preload(textures) {
+            Task { @MainActor in
+                completion()
+            }
+        }
     }
 
     private static let letteringFont: CTFont? = {
@@ -156,7 +169,8 @@ enum WoodGrainArt {
             let outgoingTexture = body.alpha >= nextBody.alpha ? body.texture : nextBody.texture
             let initialHeight = liftHeight
             let initialScale = CGSize(width: xScale, height: yScale)
-            let transition: TimeInterval = pose.isReveal ? 0 : 0.04
+            let transition: TimeInterval = pose == .lift ? 0.02 :
+                (pose.isReveal || pose == .land || pose == .capture ? 0 : 0.04)
             if pose.isReveal {
                 setHandling(height: 0, width: 1, length: 1)
                 apply(first, to: first, fraction: 0, textures: (textures[0], nil))
@@ -180,7 +194,7 @@ enum WoodGrainArt {
 
                 if drivesHandling { self.setHandling(height: 0, width: 1, length: 1) }
                 let time = min(1, (elapsed - transition) / duration)
-                let progress = pose.isReveal || pose == .lift ? Self.ease(time) : time * (1 + time * (1 - time))
+                let progress = pose.isReveal ? Self.smootherstep(time) : time
                 let sample = progress * CGFloat(frames.count - 1)
                 let index = min(frames.count - 2, Int(sample))
                 self.apply(frames[index], to: frames[index + 1], fraction: sample - CGFloat(index),
@@ -209,8 +223,45 @@ enum WoodGrainArt {
                         length: blend(startingScale.height, 1, progress) - stretch * 0.6)
         }
 
-        func finishTravel() {
-            setHandling(height: 0, width: 1, length: 1)
+        func settleAfterDeselection(duration: TimeInterval) {
+            prepareForTravel()
+            guard let rest = WoodGrainArt.clips[Pose.rest.rawValue]?.last else {
+                setHandling(height: 0, width: 1, length: 1)
+                pose = .rest
+                return
+            }
+
+            let start = Frame(
+                base: displayedAttachment,
+                body: transform(of: body),
+                ink: transform(of: ink),
+                inkVisible: ink.alpha > 0,
+                cover: nil,
+                coverPose: nil
+            )
+            let outgoingTexture = body.alpha >= nextBody.alpha ? body.texture : nextBody.texture
+            let restTexture = WoodGrainArt.texture(rest.base)
+            let startHeight = liftHeight
+            let startScale = CGSize(width: xScale, height: yScale)
+            let actionDuration = max(0.001, duration)
+
+            let settle = SKAction.customAction(withDuration: actionDuration) { [weak self] _, elapsed in
+                guard let self else { return }
+                let progress = Self.ease(min(1, elapsed / CGFloat(actionDuration)))
+                self.apply(start, to: rest, fraction: progress, textures: (outgoingTexture, restTexture))
+                self.setHandling(
+                    height: startHeight * (1 - progress),
+                    width: startScale.width + (1 - startScale.width) * progress,
+                    length: startScale.height + (1 - startScale.height) * progress
+                )
+            }
+            let finish = SKAction.run { [weak self] in
+                guard let self else { return }
+                self.apply(rest, to: rest, fraction: 0, textures: (restTexture, restTexture))
+                self.setHandling(height: 0, width: 1, length: 1)
+                self.pose = .rest
+            }
+            run(.sequence([settle, finish]), withKey: "grain-pose")
         }
 
         private func restoreArtwork() {
@@ -225,6 +276,11 @@ enum WoodGrainArt {
 
         private static func ease(_ time: CGFloat) -> CGFloat {
             time * time * (3 - 2 * time)
+        }
+
+        private static func smootherstep(_ time: CGFloat) -> CGFloat {
+            let t = min(max(time, 0), 1)
+            return t * t * t * (t * (t * 6 - 15) + 10)
         }
 
         private func apply(

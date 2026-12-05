@@ -19,7 +19,6 @@ struct SpriteKitBoardView: UIViewRepresentable {
     let undoMove: Move?
     let undoMoveAudioID: UUID?
     let onMoveContact: (UUID) -> Void
-    let onCheckCue: (UUID) -> Void
     let onUndoMoveContact: (UUID) -> Void
     let onSquareTapped: (Int, Int) -> Void
 
@@ -33,8 +32,8 @@ struct SpriteKitBoardView: UIViewRepresentable {
         skView.layer.isOpaque = false
         skView.allowsTransparency = true
         skView.backgroundColor = .clear
-        skView.ignoresSiblingOrder = true
-        skView.preferredFramesPerSecond = 120
+        skView.ignoresSiblingOrder = false
+        skView.preferredFramesPerSecond = 60
 
         let scene = XiangqiBoardScene(size: .zero)
         scene.scaleMode = .resizeFill
@@ -53,7 +52,6 @@ struct SpriteKitBoardView: UIViewRepresentable {
 
     private func configure(_ scene: XiangqiBoardScene) {
         scene.onMoveContact = onMoveContact
-        scene.onCheckCue = onCheckCue
         scene.onUndoMoveContact = onUndoMoveContact
         scene.onSquareTapped = onSquareTapped
         scene.updateState(

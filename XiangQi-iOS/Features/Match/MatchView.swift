@@ -333,7 +333,6 @@ struct MatchView: View {
             undoMove: vm.undoMove,
             undoMoveAudioID: vm.undoMoveAudioID,
             onMoveContact: { vm.playMoveAudio(id: $0) },
-            onCheckCue: { vm.playCheckAudio(id: $0) },
             onUndoMoveContact: { vm.playUndoMoveAudio(id: $0) },
             onSquareTapped: { vm.handleSquareTap(r: $0, c: $1) }
         )

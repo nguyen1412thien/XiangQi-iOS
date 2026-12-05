@@ -1,0 +1,159 @@
+import Foundation
+import SwiftUI
+import Observation
+
+@MainActor
+@Observable
+final class GameViewModel {
+    // MARK: - Persisted Settings
+    var visualTheme: VisualTheme {
+        didSet {
+            UserDefaults.standard.set(visualTheme.rawValue, forKey: "xiangqi_visual_theme")
+            SoundManager.shared.theme = visualTheme
+        }
+    }
+    var pieceStyle: PieceStyle {
+        didSet { UserDefaults.standard.set(pieceStyle.rawValue, forKey: "xiangqi_piece_style") }
+    }
+    var aiLevel: Int {
+        didSet { UserDefaults.standard.set(aiLevel, forKey: "xiangqi_ai_level") }
+    }
+    var winStreak: Int {
+        didSet { UserDefaults.standard.set(winStreak, forKey: "xiangqi_win_streak") }
+    }
+
+    struct PendingUndoEvent {
+        let id = UUID()
+        /// Các record bị lùi, theo thứ tự thời gian (cũ → mới).
+        let records: [MoveRecord]
+    }
+
+    struct PendingAudioEvent {
+        let id = UUID()
+        let record: MoveRecord
+    }
+
+    // MARK: - Game State
+    var pendingMoveAudio: MoveRecord?
+    var pendingMoveAudioRecords: [UUID: MoveRecord] = [:]
+    var pendingReplayForwardAudio: PendingAudioEvent?
+    var pendingReplayBackwardAudio: PendingAudioEvent?
+    var pendingUndoAudio: PendingUndoEvent?
+    var moveAudioID: UUID? {
+        replayIndex == nil ? pendingMoveAudio?.id : pendingReplayForwardAudio?.id
+    }
+    var moveIsCheck: Bool {
+        replayIndex == nil ? (pendingMoveAudio?.isCheck ?? (inCheckSide != nil))
+            : (pendingReplayForwardAudio?.record.isCheck ?? false)
+    }
+    var undoMoves: [Move] {
+        if replayIndex == nil {
+            return pendingUndoAudio?.records.map(\.move) ?? []
+        }
+        return pendingReplayBackwardAudio.map { [$0.record.move] } ?? []
+    }
+    var undoMoveAudioID: UUID? {
+        replayIndex == nil ? pendingUndoAudio?.id : pendingReplayBackwardAudio?.id
+    }
+
+    var mode: GameMode = .ai
+    var board: [[Piece?]] = XiangqiEngine.createInitialBoard()
+    var turn: Side = .red
+    var playerSide: Side = .red
+    var history: [MoveRecord] = []
+    var gameOver: Bool = false
+    var winner: Side? = nil
+    var gameOverReason: String = ""
+    var isAIThinking: Bool = false
+    var canUndoMove: Bool {
+        switch mode {
+        case .pvp:
+            return false
+        case .local:
+            return !history.isEmpty
+        case .ai:
+            return history.contains { $0.side == playerSide }
+        }
+    }
+    var winStreakBeforeGameOver: Int?
+
+    // Selection & Highlights
+    var selectedSquare: BoardSquare? = nil
+    var legalMovesForSelected: [Move] = []
+    var lastMove: Move? = nil
+    var coachHighlightMove: Move? = nil
+    var inCheckSide: Side? = nil
+
+    // Replay State (nil = live)
+    var replayIndex: Int? = nil
+    var isAutoReplaying: Bool = false
+    var autoReplayTask: Task<Void, Never>?
+
+
+    var pvpRedTimeMs: Int = 0
+    var pvpBlackTimeMs: Int = 0
+    var pvpMoveTimeLeftMs: Int? = nil
+    var gameSession = UUID()
+
+    var aiTask: Task<Void, Never>?
+    var aiRequestID: UUID?
+
+    var isBoardFlipped: Bool {
+        playerSide == .black
+    }
+
+    var displayedBoard: [[Piece?]] {
+        guard let idx = replayIndex else { return board }
+        if idx == 0 { return history.first?.boardBefore ?? board }
+        let clamped = min(max(1, idx), history.count)
+        return history[clamped - 1].boardAfter
+    }
+
+    var displayedLastMove: Move? {
+        guard let idx = replayIndex else { return lastMove }
+        if idx == 0 { return nil }
+        let clamped = min(max(1, idx), history.count)
+        return history[clamped - 1].move
+    }
+
+    var openingName: String {
+        XiangqiEngine.detectOpening(history: history)
+    }
+
+    var statusText: String {
+        if gameOver {
+            if let winner {
+                return "\(winner.displayName) thắng! (\(gameOverReason))"
+            }
+            return "Hòa cờ (\(gameOverReason))"
+        }
+        if mode == .ai {
+            if isAIThinking {
+                return "Máy (Cấp \(aiLevel)) đang tính nước..."
+            }
+            let isMine = turn == playerSide
+            let checkStr = inCheckSide == turn ? " · CHIẾU!" : ""
+            return "Lượt \(turn.displayName) (\(isMine ? "Bạn" : "Máy"))\(checkStr)"
+        }
+        let checkStr = inCheckSide == turn ? " · CHIẾU TƯỚNG!" : ""
+        return "Lượt \(turn.displayName) đi\(checkStr)"
+    }
+
+    init() {
+        let themeRaw = UserDefaults.standard.string(forKey: "xiangqi_visual_theme") ?? VisualTheme.classic.rawValue
+        self.visualTheme = VisualTheme(rawValue: themeRaw) ?? .classic
+
+        let styleRaw = UserDefaults.standard.string(forKey: "xiangqi_piece_style") ?? PieceStyle.calligraphy.rawValue
+        self.pieceStyle = PieceStyle(rawValue: styleRaw) ?? .calligraphy
+
+        let lvl = UserDefaults.standard.integer(forKey: "xiangqi_ai_level")
+        self.aiLevel = lvl > 0 ? lvl : 5
+
+        self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
+
+        SoundManager.shared.theme = visualTheme
+    }
+
+    // MARK: - Game Lifecycle
+    var openingAnimationID = UUID()
+}

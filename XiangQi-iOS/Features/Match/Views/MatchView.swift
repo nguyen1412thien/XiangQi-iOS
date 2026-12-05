@@ -1,0 +1,104 @@
+import SwiftUI
+
+struct MatchView: View {
+    @Environment(GameViewModel.self) var vm
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.scenePhase) var scenePhase
+
+    @State var inGame = false
+    @State var confirmation: Confirmation?
+    @State var showsRematchChoices = false
+
+
+    enum Confirmation: String, Identifiable {
+        case resign, newGame, mainMenu
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .resign: "Đầu hàng ván cờ này?"
+            case .newGame: "Bắt đầu ván mới?"
+            case .mainMenu: "Về menu chính?"
+            }
+        }
+
+        var actionTitle: String {
+            switch self {
+            case .resign: "Đầu hàng"
+            case .newGame: "Ván mới"
+            case .mainMenu: "Về menu chính"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .resign: "Đối phương sẽ được tính thắng ván này."
+            case .newGame: "Ván mới sẽ thay thế ván đang chơi."
+            case .mainMenu: "Bạn sẽ rời ván đang chơi."
+            }
+        }
+    }
+
+    var accent: Color {
+        colorScheme == .dark
+            ? Color(red: 1, green: 0.66, blue: 0.58)
+            : Color(red: 0.58, green: 0.19, blue: 0.14)
+    }
+
+    var body: some View {
+        Group {
+            if inGame {
+                gameScreen
+                    .safeAreaInset(edge: .bottom, spacing: 8) {
+                        gameToolbar
+                    }
+            } else {
+                mainMenu
+            }
+        }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .background {
+            LinearGradient(
+                colors: colorScheme == .dark
+                    ? [Color(red: 0.17, green: 0.13, blue: 0.11), Color(red: 0.08, green: 0.08, blue: 0.08)]
+                    : [Color(red: 0.98, green: 0.94, blue: 0.87), Color(red: 0.96, green: 0.96, blue: 0.93)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+            .overlay {
+                if inGame && vm.visualTheme != .classic {
+                    ThemeBackdropView(theme: vm.visualTheme)
+                        .opacity(colorScheme == .dark ? 0.48 : 0.12)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .tint(accent)
+        .onChange(of: vm.gameOver) { showsRematchChoices = false }
+        .alert(
+            confirmation?.title ?? "",
+            isPresented: Binding(
+                get: { confirmation != nil },
+                set: { if !$0 { confirmation = nil } }
+            ),
+            presenting: confirmation
+        ) { action in
+            Button(action.actionTitle, role: .destructive) {
+                switch action {
+                case .resign: vm.resignGame()
+                case .newGame: vm.startNewGame()
+                case .mainMenu: returnToMainMenu()
+                }
+            }
+            Button(action == .newGame ? "Tiếp tục" : "Tiếp tục chơi", role: .cancel) {}
+        } message: { action in
+            Text(action.message)
+        }
+    }
+
+    let toolbarHeight: CGFloat = 62
+}

@@ -1,0 +1,94 @@
+import SwiftUI
+
+extension MatchView {
+    var mainMenu: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 26) {
+                    VStack(spacing: 12) {
+                        Text("象")
+                            .font(.system(size: 43, weight: .semibold, design: .serif))
+                            .foregroundStyle(.white)
+                            .frame(width: 72, height: 72)
+                            .background(Color(red: 0.59, green: 0.19, blue: 0.14), in: .rect(cornerRadius: 19))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 15)
+                                    .strokeBorder(.white.opacity(0.45), lineWidth: 1)
+                                    .padding(5)
+                            }
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        Canvas { context, size in
+                            let step: CGFloat = 20
+                            var lines = Path()
+                            for x in stride(from: step / 2, to: size.width, by: step) {
+                                lines.move(to: CGPoint(x: x, y: 0))
+                                lines.addLine(to: CGPoint(x: x, y: size.height))
+                            }
+                            for y in stride(from: step / 2, to: size.height, by: step) {
+                                lines.move(to: CGPoint(x: 0, y: y))
+                                lines.addLine(to: CGPoint(x: size.width, y: y))
+                            }
+                            context.stroke(lines, with: .color(accent.opacity(0.18)), lineWidth: 1)
+                        }
+                        .padding(.vertical, -14)
+                        .mask(RadialGradient(colors: [.black, .clear], center: .center, startRadius: 34, endRadius: 148))
+                        .accessibilityHidden(true)
+                    }
+
+                    GlassEffectContainer(spacing: 0) {
+                        VStack(spacing: 10) {
+                            modeButton(.ai, title: "AI", subtitle: "Chơi với máy", icon: "cpu")
+                            modeButton(.local, title: "2P", subtitle: "Hai người chơi trên cùng thiết bị", icon: "person.2")
+                        }
+                    }
+                }
+                .frame(maxWidth: 390)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 54)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    func modeButton(_ mode: GameMode, title: String, subtitle: String, icon: String) -> some View {
+        Button {
+            switch mode {
+            case .ai:
+                vm.startNewGame(mode: .ai)
+                inGame = true
+            case .pvp: break
+            case .local:
+                vm.startNewGame(mode: .local)
+                inGame = true
+            }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 36)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline)
+                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(minHeight: 64)
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .xiangqiGlass(RoundedRectangle(cornerRadius: 22), interactive: true)
+    }
+}

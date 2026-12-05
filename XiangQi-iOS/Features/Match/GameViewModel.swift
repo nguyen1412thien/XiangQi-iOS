@@ -225,6 +225,8 @@ final class GameViewModel {
     }
 
     // MARK: - Game Lifecycle
+    private(set) var openingAnimationID = UUID()
+
     func startNewGame(mode: GameMode? = nil, preferredSide: Side? = nil) {
         aiTask?.cancel()
         stopAutoReplay()
@@ -257,7 +259,10 @@ final class GameViewModel {
         inCheckSide = nil
         replayIndex = nil
 
-        if self.mode != .pvp { SoundManager.shared.playGameStart() }
+        if self.mode != .pvp {
+            openingAnimationID = UUID()
+            SoundManager.shared.playGameStart()
+        }
 
         if self.mode == .ai {
             if let preferredSide {
@@ -308,6 +313,7 @@ final class GameViewModel {
             legalMovesForSelected = XiangqiEngine.getLegalMovesForSquare(board, r: r, c: c)
             SoundManager.shared.playSelect()
         } else {
+            if selectedSquare != nil { SoundManager.shared.playInvalidMove() }
             selectedSquare = nil
             legalMovesForSelected = []
         }
@@ -516,7 +522,7 @@ final class GameViewModel {
         }
 
         if gameOver {
-            SoundManager.shared.playGameOver(win: winner == playerSide)
+            SoundManager.shared.playGameOver(win: winner.map { $0 == playerSide })
         }
     }
 
@@ -528,7 +534,7 @@ final class GameViewModel {
 
         let didWin = (winner == playerSide)
         if moveAudioID == nil || pendingMoveAudio?.boardAfter != board {
-            SoundManager.shared.playGameOver(win: didWin)
+            SoundManager.shared.playGameOver(win: winner.map { $0 == playerSide })
         }
 
         if mode == .ai, let winner {
@@ -1039,6 +1045,7 @@ final class GameViewModel {
         pvpRoom = room
         if room.status == "playing",
            previousRoom?.status != "playing" || gameChanged {
+            openingAnimationID = UUID()
             SoundManager.shared.playGameStart()
         }
         if let result = room.rematchResult, handledRematchOffers.insert(result.id).inserted {

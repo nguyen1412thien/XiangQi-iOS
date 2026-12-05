@@ -11,7 +11,7 @@ struct ThemeBackdropView: View {
                 if let image = themeImage {
                     Image(uiImage: image)
                         .resizable()
-                        .interpolation(theme == .classic ? .high : .none)
+                        .interpolation(theme == .classic || theme == .woodGrain ? .high : .none)
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
@@ -33,7 +33,7 @@ struct ThemeBackdropView: View {
 
     private var baseGradient: LinearGradient {
         switch theme {
-        case .classic:
+        case .classic, .woodGrain:
             return LinearGradient(
                 colors: [Color(red: 0.14, green: 0.12, blue: 0.10), Color(red: 0.08, green: 0.07, blue: 0.06)],
                 startPoint: .topLeading,
@@ -63,6 +63,7 @@ struct ThemeBackdropView: View {
     private var themeImage: UIImage? {
         switch theme {
         case .classic: return nil
+        case .woodGrain: return AssetLoader.uiImage(named: "grain-backdrop", ext: "jpg", subdirectory: WoodGrainArt.directory)
         case .pixel: return AssetLoader.uiImage(named: "pixel-bg", ext: "jpg", subdirectory: "Assets/pixel")
         case .paperMap: return AssetLoader.uiImage(named: "map-bg", ext: "jpg", subdirectory: "Assets/paper-map")
         case .nulltale: return nil

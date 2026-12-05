@@ -15,6 +15,7 @@ struct SpriteKitBoardView: UIViewRepresentable {
     let inCheckSide: Side?
     let moveAudioID: UUID?
     let moveIsCheck: Bool
+    let openingAnimationID: UUID
     let undoMove: Move?
     let undoMoveAudioID: UUID?
     let onMoveContact: (UUID) -> Void
@@ -68,6 +69,7 @@ struct SpriteKitBoardView: UIViewRepresentable {
             reduceMotion: reduceMotion,
             moveAudioID: moveAudioID,
             moveIsCheck: moveIsCheck,
+            openingAnimationID: openingAnimationID,
             undoMove: undoMove,
             undoMoveAudioID: undoMoveAudioID
         )

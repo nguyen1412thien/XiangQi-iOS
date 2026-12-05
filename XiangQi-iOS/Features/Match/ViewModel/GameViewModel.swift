@@ -105,14 +105,53 @@ final class GameViewModel {
     var isCoachTyping: Bool = false
     var unreadChatCount: Int = 0
     var isChatOpen = false
+    var pvpChatError: String?
+    var pendingPvpChat: ChatMessage?
 
     // Saved Games
     var savedGames: [SavedGame] = []
 
+    // PvP State
+    let pvpService = PvPService()
+    var pvpRoomId: String? = nil
+    var pvpToken: String? = nil
+    var pvpRoom: PvPRoomState? = nil
+    var pvpError: String? = nil
     var pvpRedTimeMs: Int = 0
     var pvpBlackTimeMs: Int = 0
     var pvpMoveTimeLeftMs: Int? = nil
+    var pvpMoveTask: Task<Void, Never>?
+    var pvpMoveError: String?
+    var pvpClockTask: Task<Void, Never>?
+    var pvpSeenChatIds: Set<String> = []
+
+    var roomSession = UUID()
     var gameSession = UUID()
+    var coachRequestID: UUID?
+    var pvpSeat: PvPSeat?
+    var handledRematchOffers: Set<String> = []
+    var rematchRequestID: UUID?
+    var pvpRematchError: String?
+    var pvpRematchNotice: String?
+
+    var isSendingRematch: Bool { rematchRequestID != nil }
+
+    var canOfferRematch: Bool {
+        guard let room = pvpRoom else { return false }
+        return mode == .pvp && room.supportsRematch && pvpSeat != nil && pvpToken != nil
+            && room.status == "finished" && room.playersJoined == 2 && room.rematchOffer == nil
+    }
+
+    var visibleRematchOffer: PvPRematchOffer? {
+        guard let room = pvpRoom, room.supportsRematch, pvpSeat != nil, room.status == "finished",
+              let offer = room.rematchOffer, offer.gameId == room.gameId,
+              !handledRematchOffers.contains(offer.id) else { return nil }
+        return offer
+    }
+
+    func sentRematchOffer(_ offer: PvPRematchOffer) -> Bool {
+        pvpSeat == offer.fromSeat
+    }
 
     var aiTask: Task<Void, Never>?
     var aiRequestID: UUID?
@@ -145,6 +184,14 @@ final class GameViewModel {
                 return "\(winner.displayName) thắng! (\(gameOverReason))"
             }
             return "Hòa cờ (\(gameOverReason))"
+        }
+        if mode == .pvp {
+            if pvpRoom?.status == "waiting" {
+                return "Phòng \(pvpRoomId ?? "") · Đang chờ đối thủ..."
+            }
+            let isMine = turn == playerSide
+            let checkStr = inCheckSide == turn ? " · CHIẾU TƯỚNG!" : ""
+            return "Lượt \(turn.displayName) (\(isMine ? "Bạn" : "Đối thủ"))\(checkStr)"
         }
         if mode == .ai {
             if isAIThinking {

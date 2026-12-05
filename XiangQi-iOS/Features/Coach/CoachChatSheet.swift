@@ -4,6 +4,7 @@ struct CoachChatSheet: View {
     @Environment(GameViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
     @State private var inputText = ""
+    @State private var submittedText: String?
 
     private enum ScrollTarget { case latest }
 
@@ -12,6 +13,12 @@ struct CoachChatSheet: View {
         "Đánh giá thế cờ",
         "Nước vừa rồi ổn không?",
         "Pháo đầu là gì?"
+    ]
+
+    private let pvpChips = [
+        "Gợi ý nước đi",
+        "Đánh giá thế cờ",
+        "Nước đi vừa rồi ổn không?"
     ]
 
     var body: some View {
@@ -50,7 +57,7 @@ struct CoachChatSheet: View {
                     composer
                 }
             }
-            .navigationTitle("Huấn Luyện Viên")
+            .navigationTitle(vm.mode == .pvp ? "Chat Phòng PvP" : "Huấn Luyện Viên")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -61,21 +68,39 @@ struct CoachChatSheet: View {
                 }
             }
         }
+        .onChange(of: vm.pvpChatError) {
+            if vm.pvpChatError != nil, inputText.isEmpty, let submittedText {
+                inputText = submittedText
+            }
+        }
         .presentationDetents([.medium, .large])
         .presentationContentInteraction(.scrolls)
     }
 
+    private var isSending: Bool { vm.mode == .pvp && vm.pendingPvpChat != nil }
+
     private var composer: some View {
         VStack(spacing: 8) {
+            if vm.mode == .pvp, let error = vm.pvpChatError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 12)
+            }
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
-                    ForEach(coachChips, id: \.self) { chip in
+                    ForEach(vm.mode == .pvp ? pvpChips : coachChips, id: \.self) { chip in
                         Button(chip) {
-                            vm.sendChatMessage(chip)
+                            submittedText = nil
+                            if vm.mode == .pvp {
+                                vm.sendPrivateCoachPrompt(chip)
+                            } else {
+                                vm.sendChatMessage(chip)
+                            }
                         }
                             .font(.caption.weight(.medium))
                             .buttonStyle(.glass)
-                            .disabled(vm.isCoachTyping)
+                            .disabled(isSending || vm.isCoachTyping)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -85,7 +110,7 @@ struct CoachChatSheet: View {
 
             HStack(spacing: 8) {
                 TextField(
-                    "Hỏi về thế cờ…",
+                    vm.mode == .pvp ? "Nhắn cho đối thủ…" : "Hỏi về thế cờ…",
                     text: $inputText, axis: .vertical
                 )
                 .lineLimit(1...4)
@@ -100,7 +125,7 @@ struct CoachChatSheet: View {
                 }
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.circle)
-                .disabled(inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(isSending || inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(.horizontal, 12)
         }
@@ -111,6 +136,7 @@ struct CoachChatSheet: View {
         let message = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { return }
         inputText = ""
+        submittedText = vm.mode == .pvp ? message : nil
         vm.sendChatMessage(message)
     }
 
@@ -131,6 +157,12 @@ struct CoachChatSheet: View {
                             : AnyShapeStyle(.ultraThinMaterial)
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                if vm.pendingPvpChat?.id == msg.id {
+                    Text("Đang gửi…")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
 
                 if msg.suggestedMove != nil {
                     Button {

@@ -12,7 +12,7 @@ struct MatchView: View {
     @State var showsRematchChoices = false
 
     enum Panel: String, Identifiable {
-        case aiSetup, coach, moves, saves
+        case aiSetup, coach, moves, saves, lobby
         var id: Self { self }
     }
 
@@ -83,7 +83,16 @@ struct MatchView: View {
             }
         }
         .tint(accent)
+        .task(id: scenePhase) {
+            if scenePhase == .active {
+                await vm.resumePvpRoom()
+            } else if scenePhase == .background {
+                vm.suspendPvpRoom()
+            }
+        }
         .onChange(of: vm.gameOver) { showsRematchChoices = false }
+        .onChange(of: vm.pvpRoom?.gameId) { showsRematchChoices = false }
+        .onChange(of: vm.visibleRematchOffer?.id) { showsRematchChoices = false }
         .sheet(item: $sheet) { panel in
             switch panel {
             case .aiSetup:
@@ -105,6 +114,8 @@ struct MatchView: View {
                 MoveHistorySheet()
             case .saves:
                 SavedGamesSheet()
+            case .lobby:
+                PvPLobbySheet(isReplacingGame: inGame) { inGame = true }
             }
         }
         .alert(

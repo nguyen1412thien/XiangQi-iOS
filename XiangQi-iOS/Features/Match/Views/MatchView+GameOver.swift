@@ -15,9 +15,13 @@ extension MatchView {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            let showChoices = showsRematchChoices
+            let showChoices = showsRematchChoices && (vm.mode != .pvp || vm.canOfferRematch)
             if !showChoices {
                 HStack(spacing: 8) { gameOverActions }
+            }
+
+            if vm.mode == .pvp {
+                rematchStatus
             }
 
             if showChoices {
@@ -29,6 +33,11 @@ extension MatchView {
                     }
                     .buttonStyle(.glassProminent)
                 }
+                .disabled(vm.isSendingRematch)
+            } else if vm.mode == .pvp && vm.pvpRoom?.supportsRematch == false {
+                Text("Máy chủ chưa hỗ trợ đánh lại trong phòng.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? 320 : 224)
@@ -60,11 +69,68 @@ extension MatchView {
             gameOverButtonLabel("Ván mới", fillsWidth: true)
         }
         .buttonStyle(.glassProminent)
+        .disabled(vm.mode == .pvp && (!vm.canOfferRematch || vm.isSendingRematch))
     }
 
     func gameOverButtonLabel(_ title: LocalizedStringKey, fillsWidth: Bool = false) -> some View {
         Text(title)
             .fixedSize(horizontal: false, vertical: true)
             .frame(minWidth: fillsWidth ? 0 : 74, maxWidth: fillsWidth ? .infinity : nil, minHeight: 32)
+    }
+
+    @ViewBuilder
+    var rematchStatus: some View {
+        if let offer = vm.visibleRematchOffer {
+            VStack(spacing: 8) {
+                if vm.sentRematchOffer(offer) {
+                    Text(offer.swapSides ? "Đang chờ đối thủ đồng ý đổi phe…" : "Đang chờ đối thủ đồng ý đánh lại…")
+                        .font(.subheadline)
+                    Button { vm.cancelRematch(offer) } label: {
+                        gameOverButtonLabel("Hủy lời mời")
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Text(offer.swapSides ? "Đối thủ mời đánh lại và đổi phe." : "Đối thủ mời đánh lại, giữ nguyên phe.")
+                        .font(.subheadline)
+                    ViewThatFits(in: .horizontal) {
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            HStack(spacing: 8) { rematchResponseButtons(for: offer) }
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        VStack(spacing: 8) { rematchResponseButtons(for: offer) }
+                    }
+                }
+            }
+            .disabled(vm.isSendingRematch)
+        }
+
+        if vm.isSendingRematch {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityLabel("Đang gửi yêu cầu đánh lại")
+        }
+
+        if let error = vm.pvpRematchError {
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(.red)
+        } else if let notice = vm.pvpRematchNotice {
+            Text(notice)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    func rematchResponseButtons(for offer: PvPRematchOffer) -> some View {
+        Button { vm.respondToRematch(offer, accept: true) } label: {
+            gameOverButtonLabel("Đồng ý")
+        }
+        .buttonStyle(.glassProminent)
+
+        Button { vm.respondToRematch(offer, accept: false) } label: {
+            gameOverButtonLabel("Từ chối")
+        }
+        .buttonStyle(.bordered)
     }
 }

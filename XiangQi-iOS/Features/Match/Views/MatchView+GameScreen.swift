@@ -132,6 +132,20 @@ extension MatchView {
                 .foregroundStyle(.secondary)
                 .opacity(vm.history.isEmpty ? 0 : 1)
                 .accessibilityHidden(vm.history.isEmpty)
+
+            if vm.mode == .pvp, let error = vm.pvpMoveError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            if vm.mode == .pvp, vm.gameOver, vm.replayIndex != nil {
+                rematchStatus
+            }
+
+            if vm.mode == .pvp, vm.pvpRoom != nil {
+                MatchClockView(vm: vm)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)

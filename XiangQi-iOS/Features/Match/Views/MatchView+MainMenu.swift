@@ -42,6 +42,7 @@ extension MatchView {
                         VStack(spacing: 10) {
                             modeButton(.ai, title: "AI", subtitle: "Chơi với máy", icon: "cpu")
                             modeButton(.local, title: "2P", subtitle: "Hai người chơi trên cùng thiết bị", icon: "person.2")
+                            modeButton(.pvp, title: "PvP", subtitle: "Chơi trực tuyến với người khác", icon: "globe")
                         }
                     }
                 }
@@ -58,7 +59,7 @@ extension MatchView {
         Button {
             switch mode {
             case .ai: sheet = .aiSetup
-            case .pvp: break
+            case .pvp: sheet = .lobby
             case .local:
                 vm.startNewGame(mode: .local)
                 inGame = true

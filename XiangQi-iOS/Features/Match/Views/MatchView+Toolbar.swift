@@ -65,7 +65,8 @@ extension MatchView {
 
     var matchMenu: some View {
         MatchMenuView(
-            canStartNewGame: vm.mode != .pvp,
+            isPvP: vm.mode == .pvp,
+            canStartNewGame: vm.mode != .pvp || vm.canOfferRematch,
             size: toolbarHeight,
             openMainMenu: {
                 if vm.gameOver {
@@ -75,12 +76,14 @@ extension MatchView {
                 }
             },
             openSaves: { sheet = .saves },
-            startNewGame: requestNewGame
+            startNewGame: requestNewGame,
+            openLobby: { sheet = .lobby }
         )
         .equatable()
     }
 
     func requestNewGame() {
+        if vm.mode == .pvp && !vm.canOfferRematch { return }
         if vm.gameOver {
             if vm.mode == .ai {
                 showsRematchChoices = false
@@ -95,11 +98,16 @@ extension MatchView {
     }
 
     func playAgain(swapSides: Bool) {
+        if vm.mode == .pvp {
+            vm.offerRematch(swapSides: swapSides)
+        } else {
             vm.startNewGame(preferredSide: swapSides ? vm.playerSide.opposite : vm.playerSide)
+        }
     }
 
     func returnToMainMenu() {
         vm.stopAutoReplay()
+        if vm.mode == .pvp { vm.leavePvpRoom() }
         inGame = false
     }
 

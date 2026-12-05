@@ -9,6 +9,9 @@ extension GameViewModel {
         aiRequestID = nil
         stopAutoReplay()
         if let newMode = mode {
+            if self.mode == .pvp && newMode != .pvp {
+                leavePvpRoom()
+            }
             self.mode = newMode
         }
 
@@ -63,7 +66,9 @@ extension GameViewModel {
         switch mode {
         case .ai: return !isAIThinking && turn == playerSide
         case .local: return true
-        case .pvp: return false
+        case .pvp:
+            guard let room = pvpRoom, room.status == "playing", pvpMoveTask == nil else { return false }
+            return turn == playerSide
         }
     }
 
@@ -100,6 +105,10 @@ extension GameViewModel {
         let movingSide = turn
         let captured = boardBefore[move.toR][move.toC]
         let notation = XiangqiEngine.toNotation(boardBefore: boardBefore, move: move)
+        if mode == .pvp {
+            submitPvpMove(move, notation: notation)
+            return
+        }
         let nextBoard = XiangqiEngine.applyMove(boardBefore, move: move)
         let oppSide = movingSide.opposite
         let oppInCheck = XiangqiEngine.isInCheck(nextBoard, side: oppSide)
@@ -233,6 +242,22 @@ extension GameViewModel {
 
     func resignGame() {
         guard !gameOver else { return }
+        if mode == .pvp {
+            guard let room = pvpRoom, let token = pvpToken else { return }
+            let session = gameSession
+            Task {
+                do {
+                    let updated = try await pvpService.resign(roomId: room.roomId, token: token, gameId: room.gameId)
+                    guard gameSession == session else { return }
+                    applyPvpRoomState(updated)
+                } catch {
+                    guard gameSession == session else { return }
+                    pvpMoveError = error.localizedDescription
+                    await refreshPvpRoom()
+                }
+            }
+            return
+        }
         let loseSide = (mode == .local) ? turn : playerSide
         finishGame(winner: loseSide.opposite, reason: "Đầu hàng")
     }

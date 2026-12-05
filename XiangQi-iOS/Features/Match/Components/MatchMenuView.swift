@@ -1,15 +1,18 @@
 import SwiftUI
 
 struct MatchMenuView: View, Equatable {
+    let isPvP: Bool
     let canStartNewGame: Bool
     let size: CGFloat
     let openMainMenu: () -> Void
     let openSaves: () -> Void
     let startNewGame: () -> Void
+    let openLobby: () -> Void
 
     // The actions use the current match state when selected. Room updates only
     // need to refresh the native menu when its visible options change.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isPvP == rhs.isPvP &&
         lhs.canStartNewGame == rhs.canStartNewGame &&
         lhs.size == rhs.size
     }
@@ -23,6 +26,9 @@ struct MatchMenuView: View, Equatable {
                 Button("Lưu", systemImage: "tray.and.arrow.down", action: openSaves)
                 Button("Ván mới", systemImage: "plus.circle", action: startNewGame)
                     .disabled(!canStartNewGame)
+                if isPvP {
+                    Button("Phòng PvP", systemImage: "person.2", action: openLobby)
+                }
             }
         } label: {
             Image(systemName: "ellipsis")

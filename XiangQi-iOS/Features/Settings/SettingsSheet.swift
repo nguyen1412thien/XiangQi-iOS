@@ -77,7 +77,7 @@ private struct AudioCreditsView: View {
                 Text("Có thể chọn giữa hai âm do người dùng cung cấp từ tài nguyên game Tencent QQ; các bản MP3 đã chuyển sang WAV PCM mono 44,1 kHz.")
             }
 
-            Section("Đền Đá Cổ (Pixel)") {
+            Section(VisualTheme.pixel.title) {
                 Text("“Doom Bell” của Ev-Dawg. Đã cắt còn 1,55 giây đầu và xử lý âm thanh.")
                 Link("Nguồn: Doom Bell", destination: URL(string: "https://freesound.org/people/Ev-Dawg/sounds/335991/")!)
                 Link("Giấy phép CC BY-NC 3.0", destination: URL(string: "https://creativecommons.org/licenses/by-nc/3.0/")!)

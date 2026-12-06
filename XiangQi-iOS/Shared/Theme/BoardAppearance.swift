@@ -2,20 +2,20 @@ import SwiftUI
 
 enum VisualTheme: String, Codable, CaseIterable, Identifiable {
     case classic
-    case pixel
-    case paperMap = "paper-map"
-    case nulltale
     case woodGrain = "wood-grain"
+    case paperMap = "paper-map"
+    case pixel
+    case nulltale
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .classic: return "Cổ điển (Gỗ 2D)"
-        case .pixel: return "Đền Đá Cổ (Pixel)"
-        case .paperMap: return "Bản Đồ Cổ (Giấy Da)"
-        case .nulltale: return "Hầm Ngục Tối (Pixel)"
-        case .woodGrain: return "Vân Gỗ"
+        case .classic: return "Gỗ cổ điển"
+        case .woodGrain: return "Vân gỗ"
+        case .paperMap: return "Giấy da cổ"
+        case .pixel: return "Đền đá cổ"
+        case .nulltale: return "Hầm ngục tối"
         }
     }
 
@@ -97,10 +97,10 @@ enum PieceStyle: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .calligraphy: return "Thư pháp (Mặc định)"
-        case .woodGrain: return "Vân Gỗ"
-        case .hanKai: return "Khải thư (Phồn thể)"
-        case .hanSimp: return "Khải thư (Giản thể)"
+        case .calligraphy: return "Thư pháp"
+        case .woodGrain: return "Khắc gỗ"
+        case .hanKai: return "Khải thư phồn thể"
+        case .hanSimp: return "Khải thư giản thể"
         case .hanSeal: return "Thảo thư"
         case .vi: return "Tiếng Việt"
         case .both: return "Hán – Việt"

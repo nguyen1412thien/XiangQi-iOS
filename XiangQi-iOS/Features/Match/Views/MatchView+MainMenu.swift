@@ -10,7 +10,7 @@ extension MatchView {
                             .font(.system(size: 43, weight: .semibold, design: .serif))
                             .foregroundStyle(.white)
                             .frame(width: 72, height: 72)
-                            .background(Color(red: 0.59, green: 0.19, blue: 0.14), in: .rect(cornerRadius: 19))
+                            .background(vm.visualTheme.sealBackground, in: .rect(cornerRadius: 19))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 15)
                                     .strokeBorder(.white.opacity(0.45), lineWidth: 1)
@@ -60,6 +60,7 @@ extension MatchView {
                 Label("Cài đặt", systemImage: "gearshape")
                     .labelStyle(.iconOnly)
                     .font(.title3.weight(.semibold))
+                    .foregroundStyle(accent)
                     .frame(width: 48, height: 48)
                     .contentShape(.circle)
             }

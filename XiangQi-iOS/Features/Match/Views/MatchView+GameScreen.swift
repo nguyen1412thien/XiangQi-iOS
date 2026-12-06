@@ -161,7 +161,14 @@ extension MatchView {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground).opacity(colorScheme == .dark ? 0.78 : 0.86),
+            in: .rect(cornerRadius: 16)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(accent.opacity(0.18), lineWidth: 1)
+        }
         .contentShape(.rect(cornerRadius: 16))
         .onTapGesture { vm.clearSelection() }
     }

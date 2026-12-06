@@ -47,9 +47,7 @@ struct MatchView: View {
     }
 
     var accent: Color {
-        colorScheme == .dark
-            ? Color(red: 1, green: 0.66, blue: 0.58)
-            : Color(red: 0.58, green: 0.19, blue: 0.14)
+        vm.visualTheme.accentColor(for: colorScheme)
     }
 
     var body: some View {
@@ -70,22 +68,9 @@ struct MatchView: View {
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .background {
-            LinearGradient(
-                colors: colorScheme == .dark
-                    ? [Color(red: 0.17, green: 0.13, blue: 0.11), Color(red: 0.08, green: 0.08, blue: 0.08)]
-                    : [Color(red: 0.98, green: 0.94, blue: 0.87), Color(red: 0.96, green: 0.96, blue: 0.93)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-            .overlay {
-                if inGame && vm.visualTheme != .classic {
-                    ThemeBackdropView(theme: vm.visualTheme)
-                        .opacity(vm.visualTheme == .woodGrain ? 0.52 : (colorScheme == .dark ? 0.48 : 0.12))
-                        .accessibilityHidden(true)
-                        .allowsHitTesting(false)
-                }
-            }
+            ThemeBackdropView(theme: vm.visualTheme, showTexture: inGame)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
         }
         .tint(accent)
         .task(id: scenePhase) {
@@ -99,31 +84,34 @@ struct MatchView: View {
         .onChange(of: vm.pvpRoom?.gameId) { showsRematchChoices = false }
         .onChange(of: vm.visibleRematchOffer?.id) { showsRematchChoices = false }
         .sheet(item: $sheet) { panel in
-            switch panel {
-            case .settings:
-                SettingsSheet()
-            case .aiSetup:
-                AISetupSheet(level: vm.aiLevel, side: vm.sidePreference) { level, side in
-                    vm.aiLevel = level
-                    vm.sidePreference = side
-                    vm.startNewGame(mode: .ai)
-                    inGame = true
-                    sheet = nil
-                }
-            case .coach:
-                CoachChatSheet()
-                    .onAppear {
-                        vm.isChatOpen = true
-                        vm.unreadChatCount = 0
+            Group {
+                switch panel {
+                case .settings:
+                    SettingsSheet()
+                case .aiSetup:
+                    AISetupSheet(level: vm.aiLevel, side: vm.sidePreference) { level, side in
+                        vm.aiLevel = level
+                        vm.sidePreference = side
+                        vm.startNewGame(mode: .ai)
+                        inGame = true
+                        sheet = nil
                     }
-                    .onDisappear { vm.isChatOpen = false }
-            case .moves:
-                MoveHistorySheet()
-            case .saves:
-                SavedGamesSheet()
-            case .lobby:
-                PvPLobbySheet(isReplacingGame: inGame) { inGame = true }
+                case .coach:
+                    CoachChatSheet()
+                        .onAppear {
+                            vm.isChatOpen = true
+                            vm.unreadChatCount = 0
+                        }
+                        .onDisappear { vm.isChatOpen = false }
+                case .moves:
+                    MoveHistorySheet()
+                case .saves:
+                    SavedGamesSheet()
+                case .lobby:
+                    PvPLobbySheet(isReplacingGame: inGame) { inGame = true }
+                }
             }
+            .tint(accent)
         }
         .alert(
             confirmation?.title ?? "",

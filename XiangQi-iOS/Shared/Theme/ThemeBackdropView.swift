@@ -1,63 +1,57 @@
 import SwiftUI
 
 struct ThemeBackdropView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let theme: VisualTheme
+    var showTexture: Bool = false
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                baseGradient
+        ZStack {
+            LinearGradient(
+                colors: theme.backdropColors(for: colorScheme),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
 
-                if let image = themeImage {
+            RadialGradient(
+                colors: [
+                    theme.accentColor(for: colorScheme).opacity(colorScheme == .dark ? 0.18 : 0.22),
+                    .clear
+                ],
+                center: .top,
+                startRadius: 30,
+                endRadius: 420
+            )
+
+            if showTexture, let image = themeImage {
+                GeometryReader { geo in
                     Image(uiImage: image)
                         .resizable()
                         .interpolation(theme == .classic || theme == .woodGrain ? .high : .none)
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
-                        .opacity(0.56)
+                        .opacity(textureOpacity)
                 }
 
                 RadialGradient(
-                    colors: [.clear, Color.black.opacity(0.52)],
+                    colors: [.clear, Color.black.opacity(colorScheme == .dark ? 0.45 : 0.14)],
                     center: .center,
                     startRadius: 140,
                     endRadius: 560
                 )
             }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
         }
         .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.28), value: theme)
     }
 
-    private var baseGradient: LinearGradient {
-        switch theme {
-        case .classic, .woodGrain:
-            return LinearGradient(
-                colors: [Color(red: 0.14, green: 0.12, blue: 0.10), Color(red: 0.08, green: 0.07, blue: 0.06)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        case .pixel:
-            return LinearGradient(
-                colors: [Color(red: 0.11, green: 0.13, blue: 0.12), Color(red: 0.06, green: 0.07, blue: 0.06)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        case .paperMap:
-            return LinearGradient(
-                colors: [Color(red: 0.20, green: 0.15, blue: 0.10), Color(red: 0.11, green: 0.08, blue: 0.05)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        case .nulltale:
-            return LinearGradient(
-                colors: [Color(red: 0.17, green: 0.12, blue: 0.18), Color(red: 0.08, green: 0.06, blue: 0.09)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+    private var textureOpacity: Double {
+        if colorScheme == .dark {
+            return theme == .woodGrain ? 0.42 : 0.36
         }
+        return theme == .woodGrain ? 0.18 : 0.14
     }
 
     private var themeImage: UIImage? {

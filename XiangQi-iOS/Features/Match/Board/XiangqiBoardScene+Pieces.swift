@@ -24,16 +24,61 @@ extension XiangqiBoardScene {
                 node.isSelected = selectedSquare == square
                 node.zPosition = node.isSelected ? PieceZOrder.selected : PieceZOrder.resting
                 setElevation(node.isSelected ? liftedElevation : 0, on: node)
+                if node.isSelected, !reduceMotion { node.woodArt?.show(.lift) }
                 piecesLayer.addChild(node)
                 pieceNodes[square] = node
             }
         }
     }
 
+    func animateOpeningIfNeeded() {
+        guard currentTheme == .woodGrain, !reduceMotion, lastMove == nil,
+              currentBoard == XiangqiEngine.createInitialBoard() else { return }
+
+        let fileOrder = [4, 3, 5, 2, 6, 1, 7, 0, 8]
+        let fileRank = Dictionary(uniqueKeysWithValues: fileOrder.enumerated().map { ($1, $0) })
+        let squares = pieceNodes.keys.sorted { lhs, rhs in
+            let leftFile = fileRank[lhs.c] ?? lhs.c
+            let rightFile = fileRank[rhs.c] ?? rhs.c
+            if leftFile != rightFile { return leftFile < rightFile }
+            let leftRow = abs(lhs.r * 2 - 9)
+            let rightRow = abs(rhs.r * 2 - 9)
+            if leftRow != rightRow { return leftRow < rightRow }
+            return lhs.r < rhs.r
+        }
+
+        let requestID = UUID()
+        openingAnimationRequestID = requestID
+        pendingOpeningSquares = squares
+        WoodGrainArt.preloadRevealTextures { [weak self] in
+            guard let self,
+                  self.openingAnimationRequestID == requestID,
+                  self.currentTheme == .woodGrain,
+                  !self.reduceMotion,
+                  self.lastMove == nil,
+                  self.selectedSquare == nil,
+                  self.currentBoard == XiangqiEngine.createInitialBoard() else { return }
+            self.openingAnimationRequestID = nil
+            self.playOpeningReveal(self.pendingOpeningSquares)
+        }
+    }
+
+    func playOpeningReveal(_ squares: [BoardSquare]) {
+        for (index, square) in squares.enumerated() {
+            guard let art = pieceNodes[square]?.woodArt else { continue }
+            let isRed = art.side == .red
+            let sideOffset: TimeInterval = isRed ? 0.012 : 0
+            art.show(isRed ? .revealRed : .revealBlack, animated: true,
+                     delay: TimeInterval(index) * 0.010 + sideOffset)
+        }
+    }
+
     func setElevation(_ elevation: CGFloat, on node: PieceNode) {
         node.elevation = elevation
-        node.face.position.y = cellSize * 0.15 * elevation
-        node.face.setScale(1 + 0.085 * elevation)
+        if node.woodArt == nil {
+            node.face.position.y = cellSize * 0.15 * elevation
+            node.face.setScale(1 + 0.085 * elevation)
+        }
         node.shadow.position = CGPoint(x: cellSize * (0.025 + 0.10 * elevation),
                                        y: -cellSize * (0.065 + 0.11 * elevation))
         node.shadow.size = CGSize(width: cellSize * (0.99 + 0.20 * elevation),
@@ -70,6 +115,21 @@ extension XiangqiBoardScene {
         isCheck: Bool = false,
         onContact: (() -> Void)? = nil
     ) -> SKAction {
+        if let art = node.woodArt {
+            let animate = !reduceMotion
+            let pose: WoodGrainArt.Pose = isCapture ? .capture : .land
+            return .sequence([
+                .run { [weak self, weak node, weak art] in
+                    guard let self, let node else { return }
+                    art?.show(animate ? pose : .rest, animated: animate)
+                    let shadow = self.elevationAction(for: node, from: node.elevation, to: 0,
+                                                      duration: animate ? 0.10 : 0.075)
+                    node.run(shadow, withKey: "wood-shadow")
+                    onContact?()
+                },
+                .wait(forDuration: animate ? pose.duration : 0.075)
+            ])
+        }
         if reduceMotion {
             return .sequence([
                 .run { onContact?() },
@@ -120,12 +180,15 @@ extension XiangqiBoardScene {
             guard node !== movingPiece, selected != node.isSelected else { continue }
             node.isSelected = selected
             node.removeAction(forKey: "pose")
+            node.removeAction(forKey: "wood-shadow")
             if selected {
+                if !reduceMotion { node.woodArt?.show(.lift, animated: true) }
                 node.zPosition = PieceZOrder.selected
                 node.run(elevationAction(for: node, from: node.elevation, to: liftedElevation,
                                          duration: reduceMotion ? 0.08 : 0.16), withKey: "pose")
             } else {
                 let duration: TimeInterval = reduceMotion ? 0.06 : 0.11
+                node.woodArt?.settleAfterDeselection(duration: duration)
                 node.run(.sequence([
                     elevationAction(for: node, from: node.elevation, to: 0, duration: duration),
                     .run { [weak node] in node?.zPosition = PieceZOrder.resting }
@@ -154,9 +217,12 @@ extension XiangqiBoardScene {
         node.alpha = 1
         node.isSelected = false
         node.face.removeAllActions()
-        node.face.position = .zero
-        node.face.setScale(1)
+        if node.woodArt == nil {
+            node.face.position = .zero
+            node.face.setScale(1)
+        }
         setElevation(0, on: node)
+        node.woodArt?.show(.rest)
     }
 
     func finishInFlightAnimationIfNeeded() {
@@ -180,7 +246,7 @@ extension XiangqiBoardScene {
         mover.alpha = 1
         mover.isSelected = false
         mover.face.removeAction(forKey: "restore")
-        if mover.elevation == 0 {
+        if mover.woodArt == nil, mover.elevation == 0 {
             mover.face.position = .zero
             mover.face.setScale(1)
         }
@@ -189,6 +255,7 @@ extension XiangqiBoardScene {
 
     func moveTravelDuration(distance: Double, mover: PieceNode) -> TimeInterval {
         if reduceMotion { return 0.12 }
+        if mover.woodArt != nil { return min(0.33, 0.115 + 0.075 * sqrt(distance)) }
         return min(0.36, 0.22 + 0.022 * distance)
     }
 
@@ -198,6 +265,30 @@ extension XiangqiBoardScene {
     }
 
     func travelAction(to target: CGPoint, duration: TimeInterval, mover: PieceNode) -> SKAction {
+        if let art = mover.woodArt, !reduceMotion {
+            let origin = mover.position
+            let delta = CGVector(dx: target.x - origin.x, dy: target.y - origin.y)
+            let initialHeight = art.liftHeight
+            let startingScale = CGSize(width: art.xScale, height: art.yScale)
+            let initialElevation = mover.elevation
+            if art.pose == .lift {
+                art.prepareForTravel()
+            } else {
+                art.show(.lift, animated: true, drivesHandling: false)
+            }
+            return .customAction(withDuration: duration) { [weak self, weak art] sprite, elapsed in
+                guard let self, let piece = sprite as? PieceNode, let art else { return }
+                let time = min(1, elapsed / duration)
+                let progress = self.travelProgress(time)
+                piece.position = CGPoint(x: origin.x + delta.dx * progress, y: origin.y + delta.dy * progress)
+                let arc = 0.14 * sin(.pi * progress)
+                let height = initialHeight * (1 - progress) + arc
+                art.updateTravel(height: height, progress: progress, startingScale: startingScale)
+                let elevation = initialElevation * (1 - progress) + arc / 0.18
+                self.setElevation(min(1, elevation), on: piece)
+            }
+        }
+
         let slide = SKAction.move(to: target, duration: duration)
         slide.timingMode = .easeInEaseOut
         let lift = elevationAction(for: mover, from: mover.elevation, to: liftedElevation,

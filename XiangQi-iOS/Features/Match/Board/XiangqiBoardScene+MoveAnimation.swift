@@ -49,6 +49,7 @@ extension XiangqiBoardScene {
     ) {
         let isIntermediate = onFinished != nil
         awaitingMoveContact = true
+        if currentTheme == .woodGrain { rebuildMoveTrail() }
         let source = BoardSquare(r: move.fromR, c: move.fromC)
         let destination = BoardSquare(r: move.toR, c: move.toC)
 
@@ -90,6 +91,7 @@ extension XiangqiBoardScene {
                 mover.position = target
                 guard !isIntermediate else { return }
                 self.awaitingMoveContact = false
+                if self.currentTheme == .woodGrain { self.rebuildMoveTrail() }
                 self.rebuildHints()
             },
             landing(
@@ -114,6 +116,7 @@ extension XiangqiBoardScene {
 
     func animateMove(_ move: Move, mover: PieceNode, audioID: UUID?, isCheck: Bool) {
         awaitingMoveContact = true
+        if currentTheme == .woodGrain { rebuildMoveTrail() }
         let source = BoardSquare(r: move.fromR, c: move.fromC)
         let destination = BoardSquare(r: move.toR, c: move.toC)
 
@@ -136,7 +139,7 @@ extension XiangqiBoardScene {
         let target = pointFor(r: destination.r, c: destination.c)
         let distance = Double(hypot(target.x - mover.position.x, target.y - mover.position.y) / cellSize)
         let baseTravel = moveTravelDuration(distance: distance, mover: mover)
-        let checkSpeedFactor = reduceMotion ? 0.86 : 0.74
+        let checkSpeedFactor = reduceMotion ? 0.86 : (mover.woodArt == nil ? 0.74 : 0.92)
         let travel = isCheck ? baseTravel * checkSpeedFactor : baseTravel
         let motion = travelAction(to: target, duration: travel, mover: mover)
 
@@ -148,6 +151,7 @@ extension XiangqiBoardScene {
                 self.capturedPiece?.removeFromParent()
                 self.capturedPiece = nil
                 self.awaitingMoveContact = false
+                if self.currentTheme == .woodGrain { self.rebuildMoveTrail() }
                 self.rebuildHints()
             },
             landing(

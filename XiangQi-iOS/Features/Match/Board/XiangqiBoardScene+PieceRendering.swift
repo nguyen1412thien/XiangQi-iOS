@@ -56,6 +56,18 @@ extension XiangqiBoardScene {
 
             addGlyph(to: container, piece: piece, radius: radius * 0.92, textColor: txtColor, yOffset: 0)
 
+        case .woodGrain:
+            var customLettering: SKNode?
+            if currentPieceStyle != .woodGrain {
+                let lettering = SKNode()
+                // Resting Spine keyframes scale the face, so compensate before animating it.
+                addGlyph(to: lettering, piece: piece, radius: radius * 1.10,
+                         textColor: WoodGrainArt.inkColor(for: piece.side), yOffset: 0)
+                customLettering = lettering
+            }
+            let art = WoodGrainArt.PieceArt(piece: piece, cellSize: cellSize, customLettering: customLettering)
+            node.woodArt = art
+            container.addChild(art)
         case .classic:
             let disc = SKSpriteNode(texture: isRed ? redDisc : blackDisc)
             disc.size = CGSize(width: radius * 2.14, height: radius * 2.14)
@@ -183,6 +195,9 @@ extension XiangqiBoardScene {
         case .classic:
             ink = isRed ? 0xb91c1c : 0x1f2937
             shadow = nil
+        case .woodGrain:
+            ink = isRed ? 0x851f12 : 0x292119
+            shadow = nil
         case .pixel:
             ink = isRed ? 0x991b1b : 0x0f172a
             shadow = UIColor.white.withAlphaComponent(isRed ? 0.65 : 0.55)
@@ -232,6 +247,16 @@ extension XiangqiBoardScene {
 
     func addGlyph(to container: SKNode, piece: Piece, radius pieceRadius: CGFloat, textColor: UIColor, yOffset: CGFloat) {
         let radius = pieceRadius * 0.92
+        if currentPieceStyle == .woodGrain {
+            let needsLightInk = currentTheme == .nulltale && piece.side == .red
+            if let texture = WoodGrainArt.letteringTexture(for: piece, tint: needsLightInk ? textColor : nil) {
+                let sprite = SKSpriteNode(texture: texture, size: CGSize(width: radius * 1.9, height: radius * 1.824))
+                sprite.position.y = yOffset
+                container.addChild(sprite)
+                return
+            }
+        }
+
         if currentPieceStyle == .calligraphy {
             let needsLightInk = currentTheme == .nulltale && piece.side == .red
             let texture = needsLightInk ? lightGlyph(for: piece, color: textColor) :

@@ -12,7 +12,7 @@ extension XiangqiBoardScene {
 
     var boardInk: UInt32 {
         switch currentTheme {
-        case .classic: 0x4e3518
+        case .classic, .woodGrain: 0x4e3518
         case .pixel: 0xb2ab98
         case .paperMap: 0x3b2616
         case .nulltale: 0xd4945e
@@ -22,8 +22,17 @@ extension XiangqiBoardScene {
     func rebuildBoard() {
         boardLayer.removeAllChildren()
         let grid = CGRect(origin: boardOrigin, size: CGSize(width: cellSize * 8, height: cellSize * 9))
-        drawBoardSurface(around: grid)
-        drawGrid(in: grid)
+        if currentTheme == .woodGrain, let texture = WoodGrainArt.texture("grain-board") {
+            // The outer grid lines are at x=42...586 and y=61...669 in the source image.
+            let scaleX = grid.width / 544
+            let scaleY = grid.height / 608
+            let sprite = SKSpriteNode(texture: texture, size: CGSize(width: 628 * scaleX, height: 730 * scaleY))
+            sprite.position = CGPoint(x: grid.midX, y: grid.midY)
+            boardLayer.addChild(sprite)
+        } else {
+            drawBoardSurface(around: grid)
+            drawGrid(in: grid)
+        }
         drawBoardLabels(in: grid)
         flattenBoardLayer()
     }
@@ -46,7 +55,7 @@ extension XiangqiBoardScene {
         let rim: UInt32
         let radius: CGFloat
         switch currentTheme {
-        case .classic: (fill, rim, radius) = (0xe7c083, 0x8a5e2c, cellSize * 0.19)
+        case .classic, .woodGrain: (fill, rim, radius) = (0xe7c083, 0x8a5e2c, cellSize * 0.19)
         case .pixel: (fill, rim, radius) = (0x6b675c, 0x4a463d, cellSize * 0.048)
         case .paperMap: (fill, rim, radius) = (0xdfd0b0, 0x593b22, cellSize * 0.072)
         case .nulltale: (fill, rim, radius) = (0x221824, 0x99524f, cellSize * 0.048)
@@ -216,6 +225,7 @@ extension XiangqiBoardScene {
         let coordinateShadow: UInt32?
         switch currentTheme {
         case .classic: (coordinateInk, coordinateShadow) = (0x5c3d19, nil)
+        case .woodGrain: (coordinateInk, coordinateShadow) = (0xfff4da, 0x35231a)
         case .pixel: (coordinateInk, coordinateShadow) = (0xf5ebd6, 0x1c1f1a)
         case .paperMap: (coordinateInk, coordinateShadow) = (0x3b2616, 0xfff5e0)
         case .nulltale: (coordinateInk, coordinateShadow) = (0xf4d8ba, 0x120d14)
@@ -249,11 +259,21 @@ extension XiangqiBoardScene {
             UIFont(name: "KaitiTC-Bold", size: riverSize) ?? UIFont.boldSystemFont(ofSize: riverSize)
         for (index, text) in river.enumerated() {
             let point = CGPoint(x: grid.minX + cellSize * CGFloat(2 + index * 4), y: grid.midY)
-            label(text, at: point, font: riverFont, color: boardInk)
+            let art = index == 0 ? "grain-river-left" : "grain-river-right"
+            if currentTheme == .woodGrain, currentPieceStyle != .vi,
+               let texture = WoodGrainArt.texture(art) {
+                let sprite = SKSpriteNode(texture: texture)
+                sprite.size = CGSize(width: cellSize * 1.48, height: cellSize * 1.48 * texture.size().height / texture.size().width)
+                sprite.position = point
+                sprite.zPosition = 9
+                boardLayer.addChild(sprite)
+            } else {
+                label(text, at: point, font: riverFont, color: boardInk)
+            }
         }
 
         let numberFont = UIFont.boldSystemFont(ofSize: cellSize * 0.24)
-        let numberInset = cellSize * 0.60
+        let numberInset = cellSize * (currentTheme == .woodGrain ? 0.81 : 0.60)
         for column in 0..<XiangqiEngine.cols {
             let x = grid.minX + CGFloat(column) * cellSize
             let topNumber = column + 1

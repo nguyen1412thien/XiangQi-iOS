@@ -76,7 +76,7 @@ struct MatchView: View {
             .overlay {
                 if inGame && vm.visualTheme != .classic {
                     ThemeBackdropView(theme: vm.visualTheme)
-                        .opacity(colorScheme == .dark ? 0.48 : 0.12)
+                        .opacity(vm.visualTheme == .woodGrain ? 0.52 : (colorScheme == .dark ? 0.48 : 0.12))
                         .accessibilityHidden(true)
                         .allowsHitTesting(false)
                 }

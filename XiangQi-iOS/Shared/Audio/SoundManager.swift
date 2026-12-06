@@ -53,7 +53,13 @@ final class SoundManager {
 
     func playCapture(isCheck: Bool = false) {
         if isHapticsEnabled { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-        playThemed("capture", stopsSelection: true, isCheckImpact: isCheck)
+        let event = theme == .woodGrain && isCheck ? "capture_check" : "capture"
+        playThemed(event, stopsSelection: true, isCheckImpact: isCheck)
+    }
+
+    func playInvalidMove() {
+        guard theme == .woodGrain else { return }
+        playThemed("invalid", interrupts: true)
     }
 
     func playCheck() {
@@ -70,7 +76,11 @@ final class SoundManager {
             let feedback: UINotificationFeedbackGenerator.FeedbackType = win == true ? .success : .error
             UINotificationFeedbackGenerator().notificationOccurred(feedback)
         }
-        playThemed(win == true ? "win" : "loss")
+        if win == nil, theme == .woodGrain {
+            playThemed("draw")
+        } else {
+            playThemed(win == true ? "win" : "loss")
+        }
     }
 
     private func playThemed(

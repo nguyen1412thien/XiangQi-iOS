@@ -92,6 +92,7 @@ extension GameViewModel {
             legalMovesForSelected = XiangqiEngine.getLegalMovesForSquare(board, r: r, c: c)
             SoundManager.shared.playSelect()
         } else {
+            if selectedSquare != nil { SoundManager.shared.playInvalidMove() }
             selectedSquare = nil
             legalMovesForSelected = []
         }

@@ -45,6 +45,7 @@ final class XiangqiBoardScene: SKScene {
         let face = SKNode()
         let shadow: SKSpriteNode
         var outline: SKNode?
+        var woodArt: WoodGrainArt.PieceArt?
         var elevation: CGFloat = 0
         var isSelected = false
 
@@ -89,6 +90,8 @@ final class XiangqiBoardScene: SKScene {
     lazy var blackDisc = makeDiscTexture(isRed: false)
     var didSetupLayers = false
     var openingAnimationID: UUID?
+    var openingAnimationRequestID: UUID?
+    var pendingOpeningSquares: [BoardSquare] = []
 
     override func didMove(to view: SKView) {
         backgroundColor = .clear
@@ -117,6 +120,7 @@ final class XiangqiBoardScene: SKScene {
         rebuildMoveTrail()
         rebuildHints()
         rebuildAmbience()
+        animateOpeningIfNeeded()
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -152,7 +156,7 @@ final class XiangqiBoardScene: SKScene {
         let flipChanged = isFlipped != self.isFlipped
         let boardChanged = board != currentBoard
         let trailChanged = themeChanged || flipChanged || lastMove != self.lastMove
-            || (lastMove.map { board[$0.toR][$0.toC]?.side != currentBoard[$0.toR][$0.toC]?.side } == true)
+            || (theme != .woodGrain && lastMove.map { board[$0.toR][$0.toC]?.side != currentBoard[$0.toR][$0.toC]?.side } == true)
         let motionChanged = reduceMotion != self.reduceMotion
         let selectionChanged = selected != selectedSquare
         let piecesChanged = themeChanged || styleChanged || flipChanged || motionChanged
@@ -221,6 +225,7 @@ final class XiangqiBoardScene: SKScene {
                 if let undoMoveAudioID { reportUndoMoveContact(undoMoveAudioID) }
             }
         }
+        if openingChanged || themeChanged { animateOpeningIfNeeded() }
         updateSelection()
         if trailChanged || (wasAwaitingMoveContact && !awaitingMoveContact) {
             rebuildMoveTrail()
@@ -233,7 +238,7 @@ final class XiangqiBoardScene: SKScene {
         // Fit the outer board, including its 0.74-cell border on each side.
         let availableWidth = max(1, size.width - 8)
         let availableHeight = max(1, size.height - 18)
-        let boardHeightInCells = 10.48
+        let boardHeightInCells = currentTheme == .woodGrain ? 10.92 : 10.48
         cellSize = min(availableWidth / 9.48, availableHeight / boardHeightInCells)
         let gridW = cellSize * 8
         let gridH = cellSize * 9

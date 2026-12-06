@@ -4,9 +4,13 @@ extension MatchView {
     // MARK: - Game Over Overlay
     var gameOverOverlay: some View {
         VStack(spacing: 12) {
-            Image(systemName: vm.winner == vm.playerSide ? "crown.fill" : "flag.checkered")
-                .font(.system(size: 36))
-                .foregroundStyle(vm.winner == vm.playerSide ? .yellow : .orange)
+            if vm.visualTheme == .woodGrain, let winner = vm.winner {
+                WoodGrainResultMark(won: winner == vm.playerSide)
+            } else {
+                Image(systemName: vm.winner == vm.playerSide ? "crown.fill" : "flag.checkered")
+                    .font(.system(size: 36))
+                    .foregroundStyle(vm.winner == vm.playerSide ? .yellow : .orange)
+            }
 
             Text(vm.winner.map { "\($0.displayName) Thắng!" } ?? "Hòa Cờ")
                 .font(.title2.bold())

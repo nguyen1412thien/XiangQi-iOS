@@ -50,31 +50,68 @@ extension XiangqiBoardScene {
         if !awaitingMoveContact, let checkSide = inCheckSide,
            let kingSq = XiangqiEngine.findKing(currentBoard, side: checkSide),
            let king = pieceNodes[BoardSquare(r: kingSq.r, c: kingSq.c)] {
-            let radius = cellSize * (currentTheme == .nulltale ? 0.50 : 0.53)
-            let ring = pieceOutline(radius: radius)
-            ring.strokeColor = UIColor.systemRed
-            ring.fillColor = UIColor.systemRed.withAlphaComponent(0.22)
-            ring.lineWidth = cellSize * 0.07
-            let aura: SKNode = ring
-            aura.zPosition = 20
+            let aura: SKNode
+            if currentTheme == .woodGrain,
+               let ring = woodGrainRing(scale: 1.15, tint: boardColor(0xc73522)) {
+                let effect = SKNode()
+                if let texture = WoodGrainArt.texture("grain-check-glow") {
+                    let size = cellSize * 1.26
+                    let glow = SKSpriteNode(texture: texture, size: CGSize(width: size, height: size))
+                    glow.color = boardColor(0xff4930)
+                    glow.colorBlendFactor = 1
+                    glow.alpha = 0.25
+                    effect.addChild(glow)
+                }
+                ring.zPosition = 1
+                effect.addChild(ring)
+                aura = effect
+            } else {
+                let radius = cellSize * (currentTheme == .nulltale ? 0.50 : 0.53)
+                let ring = pieceOutline(radius: radius)
+                ring.strokeColor = UIColor.systemRed
+                ring.fillColor = UIColor.systemRed.withAlphaComponent(0.22)
+                ring.lineWidth = cellSize * 0.07
+                aura = ring
+            }
+            aura.zPosition = currentTheme == .woodGrain ? 3 : 20
             if !reduceMotion {
                 aura.run(SKAction.repeatForever(SKAction.sequence([
                     SKAction.fadeAlpha(to: 0.35, duration: 0.35),
                     SKAction.fadeAlpha(to: 1.0, duration: 0.35)
                 ])))
             }
-            king.face.addChild(aura)
+            if currentTheme == .woodGrain {
+                aura.position = pointFor(r: kingSq.r, c: kingSq.c)
+                pieceIndicatorsLayer.addChild(aura)
+            } else {
+                king.face.addChild(aura)
+            }
             checkAura = aura
         }
     }
 
     func updatePieceOutlines() {
-        let lastDestination = lastMove.map { BoardSquare(r: $0.toR, c: $0.toC) }
+        let showLastMove = currentTheme != .woodGrain || !awaitingMoveContact
+        let lastDestination = showLastMove ? lastMove.map { BoardSquare(r: $0.toR, c: $0.toC) } : nil
         for (square, piece) in pieceNodes {
             piece.outline?.removeFromParent()
             piece.outline = nil
             let selected = square == selectedSquare && piece !== movingPiece
             guard selected || square == lastDestination else { continue }
+
+            if currentTheme == .woodGrain {
+                guard square == lastDestination, !selected else { continue }
+                if legalMoves.contains(where: { $0.toR == square.r && $0.toC == square.c }) { continue }
+                let occupant = currentBoard[square.r][square.c]
+                if !awaitingMoveContact, occupant?.type == .king, occupant?.side == inCheckSide { continue }
+                if let ring = woodGrainRing(scale: 1.10, tint: woodMoveMarkerColor) {
+                    ring.position = pointFor(r: square.r, c: square.c)
+                    ring.zPosition = 1
+                    pieceIndicatorsLayer.addChild(ring)
+                    piece.outline = ring
+                }
+                continue
+            }
 
             let outline = pieceOutline(radius: cellSize * 0.45)
             outline.strokeColor = boardColor(selected ? 0xf59e0b : 0x2563eb)
@@ -86,6 +123,19 @@ extension XiangqiBoardScene {
         }
     }
 
+    func woodGrainRing(scale: CGFloat, tint: UIColor?) -> SKSpriteNode? {
+        guard let texture = WoodGrainArt.texture("grain-selection") else { return nil }
+        let size = cellSize * scale
+        let ring = SKSpriteNode(texture: texture, size: CGSize(width: size, height: size))
+        if let tint {
+            ring.color = tint
+            ring.colorBlendFactor = 1
+        }
+        return ring
+    }
+
+    var woodMoveMarkerColor: UIColor { .white }
+
     func pieceOutline(radius: CGFloat) -> SKShapeNode {
         if currentTheme == .nulltale {
             let size = CGSize(width: radius * 2, height: radius * 2)
@@ -96,6 +146,7 @@ extension XiangqiBoardScene {
 
     func rebuildMoveTrail() {
         moveTrailLayer.removeAllChildren()
+        guard currentTheme != .woodGrain || !awaitingMoveContact else { return }
         if let move = lastMove, let piece = currentBoard[move.toR][move.toC] {
             drawMoveTrail(move, side: piece.side)
         }
@@ -106,6 +157,18 @@ extension XiangqiBoardScene {
         let target = pointFor(r: move.toR, c: move.toC)
         guard origin != target else { return }
 
+        if currentTheme == .woodGrain,
+           let texture = WoodGrainArt.texture("grain-last-point") {
+            let size = cellSize * 0.36
+            let point = SKSpriteNode(texture: texture, size: CGSize(width: size, height: size))
+            point.position = origin
+            point.color = woodMoveMarkerColor
+            point.colorBlendFactor = 1
+            point.zPosition = 1
+            moveTrailLayer.addChild(point)
+            return
+        }
+
         let unit = cellSize / 60
         let path = CGMutablePath()
         path.move(to: origin)
@@ -115,7 +178,7 @@ extension XiangqiBoardScene {
         switch currentTheme {
         case .classic:
             (color, outline) = (side == .red ? 0xf59e0b : 0x38bdf8, nil)
-        case .paperMap:
+        case .paperMap, .woodGrain:
             (color, outline) = (side == .red ? 0xb91c1c : 0x1e4e5a, 0xf5ebd6)
         case .pixel, .nulltale:
             (color, outline) = (side == .red ? 0xf6c85f : 0x7ad7f0, 0x1b1d17)
@@ -182,6 +245,12 @@ extension XiangqiBoardScene {
             addHintSprite("pixel-move", at: point, scale: 0.495, to: hintsLayer)
         case .nulltale:
             addHintSprite("nulltale-move", at: point, scale: 0.45, to: hintsLayer)
+        case .woodGrain:
+            guard let texture = WoodGrainArt.texture("grain-move-hint") else { return }
+            let marker = SKSpriteNode(texture: texture, size: CGSize(width: cellSize * 0.24, height: cellSize * 0.24))
+            marker.position = point
+            marker.zPosition = 4
+            hintsLayer.addChild(marker)
         case .classic, .paperMap:
             let tex = legalDotTexture()
             let marker = SKSpriteNode(texture: tex, size: tex.size())
@@ -260,6 +329,11 @@ extension XiangqiBoardScene {
             addHintSprite("nulltale-capture", at: point, scale: 1.026, to: captureHintsLayer)
         case .paperMap:
             addHintSprite("paper-map-capture", at: point, scale: 0.719, to: captureHintsLayer)
+        case .woodGrain:
+            if let ring = woodGrainRing(scale: 1.12, tint: boardColor(0xc27a22)) {
+                ring.position = point
+                hintsLayer.addChild(ring)
+            }
         case .classic:
             break
         }

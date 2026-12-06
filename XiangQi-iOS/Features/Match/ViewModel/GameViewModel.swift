@@ -160,6 +160,10 @@ final class GameViewModel {
     var pvpRedTimeMs: Int = 0
     var pvpBlackTimeMs: Int = 0
     var pvpMoveTimeLeftMs: Int? = nil
+    var pvpClockAnchorDate: Date? = nil
+    var pvpAnchorRedTimeMs: Int = 0
+    var pvpAnchorBlackTimeMs: Int = 0
+    var pvpAnchorMoveTimeLeftMs: Int? = nil
     var pvpMoveTask: Task<Void, Never>?
     var pvpMoveError: String?
     var pvpClockTask: Task<Void, Never>?

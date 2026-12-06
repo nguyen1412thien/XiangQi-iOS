@@ -5,7 +5,7 @@ import Observation
 extension GameViewModel {
     // MARK: - PvP Room Handling
     func submitPvpMove(_ move: Move, notation: String) {
-        guard canHumanInteract(), let roomId = pvpRoomId, let token = pvpToken else { return }
+        guard canHumanInteract(), let roomId = pvpRoomId else { return }
         pvpMoveError = nil
         let moveIndex = history.count
         let gameId = pvpRoom?.gameId
@@ -15,14 +15,10 @@ extension GameViewModel {
                 if gameSession == session && !Task.isCancelled { pvpMoveTask = nil }
             }
             do {
-                let room = try await pvpService.sendMove(roomId: roomId, token: token, gameId: gameId, move: move, notation: notation)
-                guard !Task.isCancelled, gameSession == session else { return }
-                applyPvpRoomState(room)
+                try await pvpService.sendMove(roomId: roomId, gameId: gameId, move: move)
             } catch {
-                let room = try? await pvpService.fetchRoom(roomId: roomId)
+                await pvpService.refreshSnapshot()
                 guard !Task.isCancelled, gameSession == session else { return }
-                if let room { applyPvpRoomState(room) }
-                guard gameSession == session else { return }
                 let confirmed = history.indices.contains(moveIndex)
                     && history[moveIndex].side == playerSide
                     && history[moveIndex].move == move
@@ -102,38 +98,39 @@ extension GameViewModel {
     }
 
     func connectPvpRoom() {
-        guard mode == .pvp, let id = pvpRoomId else { return }
+        guard mode == .pvp, let id = pvpRoomId, let token = pvpToken else { return }
         let session = roomSession
-        pvpService.connectStream(roomId: id) { [weak self] room in
+        pvpService.connect(
+            roomId: id,
+            playerToken: token,
+            playerName: effectivePvpDisplayName
+        ) { [weak self] event in
             guard let self, self.roomSession == session else { return }
-            self.applyPvpRoomState(room)
+            self.handlePvpEvent(event)
         }
     }
 
     func resumePvpRoom() async {
         guard mode == .pvp, pvpRoomId != nil else { return }
         connectPvpRoom()
-        await refreshPvpRoom()
     }
 
     func suspendPvpRoom() {
-        if mode == .pvp { pvpService.disconnectStream() }
+        if mode == .pvp { pvpService.disconnect() }
     }
 
     func refreshPvpRoom() async {
-        guard mode == .pvp, let id = pvpRoomId else { return }
-        let session = roomSession
-        guard let room = try? await pvpService.fetchRoom(roomId: id),
-              !Task.isCancelled, roomSession == session else { return }
-        applyPvpRoomState(room)
+        guard mode == .pvp, pvpRoomId != nil else { return }
+        await pvpService.refreshSnapshot()
     }
 
     func leavePvpRoom() {
         roomSession = UUID()
         resetPvpGameRequests()
-        pvpService.disconnectStream()
+        pvpService.disconnect()
         pvpClockTask?.cancel()
         pvpClockTask = nil
+        pvpClockAnchorDate = nil
         pvpRoomId = nil
         pvpToken = nil
         pvpRoom = nil

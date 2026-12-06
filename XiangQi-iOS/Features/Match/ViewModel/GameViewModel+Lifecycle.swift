@@ -295,13 +295,11 @@ extension GameViewModel {
     func resignGame() {
         guard !gameOver else { return }
         if mode == .pvp {
-            guard let room = pvpRoom, let token = pvpToken else { return }
+            guard let room = pvpRoom else { return }
             let session = gameSession
             Task {
                 do {
-                    let updated = try await pvpService.resign(roomId: room.roomId, token: token, gameId: room.gameId)
-                    guard gameSession == session else { return }
-                    applyPvpRoomState(updated)
+                    try await pvpService.resign(roomId: room.roomId, gameId: room.gameId)
                 } catch {
                     guard gameSession == session else { return }
                     pvpMoveError = error.localizedDescription

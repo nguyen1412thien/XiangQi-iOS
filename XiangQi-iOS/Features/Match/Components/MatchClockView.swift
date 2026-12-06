@@ -5,9 +5,10 @@ struct MatchClockView: View {
     let accent: Color
 
     var body: some View {
+        let isPlaying = vm.pvpRoom?.status == "playing" && !vm.gameOver
         HStack(spacing: 8) {
-            clockCard(side: .red, ms: vm.pvpRedTimeMs, active: !vm.gameOver && vm.turn == .red)
-            clockCard(side: .black, ms: vm.pvpBlackTimeMs, active: !vm.gameOver && vm.turn == .black)
+            clockCard(side: .red, ms: vm.pvpRedTimeMs, active: isPlaying && vm.turn == .red)
+            clockCard(side: .black, ms: vm.pvpBlackTimeMs, active: isPlaying && vm.turn == .black)
             moveTimerBadge
         }
         .font(.caption.monospacedDigit().weight(.semibold))
@@ -30,6 +31,9 @@ struct MatchClockView: View {
             Text(isUnlimited ? "∞" : formatMs(ms))
                 .monospacedDigit()
                 .fontWeight(.bold)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
         }
         .foregroundStyle(active ? .primary : .secondary)
         .padding(.horizontal, 10)
@@ -49,13 +53,15 @@ struct MatchClockView: View {
 
     @ViewBuilder
     private var moveTimerBadge: some View {
-        if let remaining = vm.pvpMoveTimeLeftMs,
-           !vm.gameOver,
-           (vm.pvpRoom?.moveTimeoutSec ?? 0) > 0 {
-            let sec = max(0, remaining / 1000)
+        if !vm.gameOver,
+           let moveTimeoutSec = vm.pvpRoom?.moveTimeoutSec,
+           moveTimeoutSec > 0 {
+            let remaining = vm.pvpMoveTimeLeftMs ?? (moveTimeoutSec * 1000)
+            let sec = max(0, (remaining + 999) / 1000)
             HStack(spacing: 3) {
                 Image(systemName: "timer")
                 Text("\(sec)s")
+                    .lineLimit(1)
             }
             .foregroundStyle(sec <= 10 ? .red : .secondary)
             .padding(.horizontal, 8)
@@ -69,7 +75,7 @@ struct MatchClockView: View {
     }
 
     private func formatMs(_ ms: Int) -> String {
-        let totalSec = max(0, ms / 1000)
+        let totalSec = max(0, (ms + 999) / 1000)
         return String(format: "%02d:%02d", totalSec / 60, totalSec % 60)
     }
 }

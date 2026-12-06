@@ -19,7 +19,7 @@ extension GameViewModel {
     }
 
     func sendRematch(_ action: PvPRematchAction) {
-        guard !isSendingRematch, let room = pvpRoom, room.supportsRematch, let token = pvpToken,
+        guard !isSendingRematch, let room = pvpRoom, room.supportsRematch,
               pvpSeat != nil else { return }
         let request = UUID()
         let session = gameSession
@@ -30,9 +30,7 @@ extension GameViewModel {
                 if rematchRequestID == request { rematchRequestID = nil }
             }
             do {
-                let updated = try await pvpService.rematch(in: room, token: token, action: action)
-                guard gameSession == session else { return }
-                applyPvpRoomState(updated)
+                try await pvpService.rematch(in: room, action: action)
             } catch {
                 guard gameSession == session else { return }
                 await refreshPvpRoom()
@@ -51,10 +49,31 @@ extension GameViewModel {
         }
     }
 
+    func handlePvpEvent(_ event: PvPWSEvent) {
+        switch event {
+        case let .snapshot(room):
+            applyPvpRoomState(room)
+        case let .moved(ev):
+            applyPvpMovedEvent(ev)
+        case let .ended(ev):
+            applyPvpEndedEvent(ev)
+        case let .chat(ev):
+            applyPvpChatMessage(ev.message, room: pvpRoom)
+        case let .rematchUpdated(ev):
+            applyPvpRematchUpdatedEvent(ev)
+        case let .presence(ev):
+            applyPvpPresenceEvent(ev)
+        case let .drawUpdated(ev):
+            applyPvpDrawUpdatedEvent(ev)
+        }
+    }
+
     func applyPvpRoomState(_ room: PvPRoomState) {
         guard mode == .pvp, pvpRoomId == room.roomId else { return }
         let previousRoom = pvpRoom
-        if let currentVersion = previousRoom?.version,
+        let transitionedToPlaying = previousRoom?.status == "waiting" && room.status == "playing"
+        if !transitionedToPlaying,
+           let currentVersion = previousRoom?.version,
            (room.version.map { $0 < currentVersion } ?? true) { return }
         if let currentGame = previousRoom?.gameId,
            (room.gameId.map { $0 < currentGame } ?? true) { return }
@@ -77,39 +96,18 @@ extension GameViewModel {
             openingAnimationID = UUID()
             SoundManager.shared.playGameStart()
         }
-        if let result = room.rematchResult, handledRematchOffers.insert(result.id).inserted {
-            switch result.status {
-            case .accepted: pvpRematchNotice = nil
-            case .declined: pvpRematchNotice = "Lời mời đánh lại đã bị từ chối."
-            case .cancelled: pvpRematchNotice = "Lời mời đánh lại đã bị hủy."
-            case .expired: pvpRematchNotice = "Lời mời đánh lại đã hết hạn."
-            }
-            pvpRematchError = nil
-        } else if room.rematchOffer != nil {
-            pvpRematchNotice = nil
+        handleRematchResultNotice(room.rematchResult, hasOffer: room.rematchOffer != nil)
+
+        for message in room.chat ?? [] {
+            applyPvpChatMessage(message, room: room)
         }
 
-        for message in room.chat ?? [] where pvpSeenChatIds.insert(message.id).inserted {
-            let fromMe = message.fromSeat.map { $0 == pvpSeat } ?? (Side(rawValue: message.side ?? "") == playerSide)
-            if fromMe, pendingPvpChat?.text == message.text {
-                pendingPvpChat = nil
-            } else {
-                let isSys = message.side == "sys"
-                let displayText: String
-                if !fromMe, !isSys,
-                   let oppName = message.senderName ?? room.displayName(for: playerSide.opposite),
-                   !oppName.isEmpty {
-                    displayText = "**\(oppName)**: \(message.text)"
-                } else {
-                    displayText = message.text
-                }
-                appendChat(sender: fromMe ? .user : isSys ? .system : .opponent, text: displayText)
-            }
-        }
-
-        pvpRedTimeMs = room.redTimeMs ?? room.redTimeLeft.map { Int($0 * 1000) } ?? 0
-        pvpBlackTimeMs = room.blackTimeMs ?? room.blackTimeLeft.map { Int($0 * 1000) } ?? 0
-        pvpMoveTimeLeftMs = room.moveTimeLeftMs ?? room.moveTimeLeft.map { Int($0 * 1000) }
+        let defaultGameMs = max(0, (room.gameTimeSec ?? 0) * 1000)
+        let defaultMoveMs: Int? = (room.moveTimeoutSec ?? 0) > 0 ? (room.moveTimeoutSec ?? 0) * 1000 : nil
+        let syncedRedMs = room.redTimeLeftMs ?? room.redTimeMs ?? room.redTimeLeft.map { Int($0 * 1000) } ?? defaultGameMs
+        let syncedBlackMs = room.blackTimeLeftMs ?? room.blackTimeMs ?? room.blackTimeLeft.map { Int($0 * 1000) } ?? defaultGameMs
+        let syncedMoveMs = room.moveTimeLeftMs ?? room.moveTimeLeft.map { Int($0 * 1000) } ?? defaultMoveMs
+        syncPvpClock(redMs: syncedRedMs, blackMs: syncedBlackMs, moveMs: syncedMoveMs, restartTicker: false)
 
         let serverHistory = room.moves ?? room.history ?? []
         let previousHistory = previousRoom?.moves ?? previousRoom?.history ?? []
@@ -146,39 +144,281 @@ extension GameViewModel {
 
         if room.status == "finished" && !gameOver {
             let winSide = room.winner.flatMap { Side(rawValue: $0) }
-            let reason: String
             let endReason = room.endReason ?? room.reason ?? ""
-            switch endReason {
-            case "perpetual":
-                reason = "Lặp chiếu/đuổi liên tục"
-            case "draw_repetition":
-                reason = "Hòa do lặp thế cờ"
-            case "checkmate":
-                reason = "Chiếu bí"
-            case "stalemate":
-                reason = "Hết nước đi"
-            case "resign":
-                reason = "Đầu hàng"
-            default:
-                reason = endReason.isEmpty ? "Kết thúc" : endReason
-            }
-            finishGame(winner: winSide, reason: reason)
+            finishGame(winner: winSide, reason: pvpEndReasonText(endReason))
         }
 
         startPvpClockTickerIfNeeded()
     }
 
+    private func applyPvpMovedEvent(_ ev: PvPMovedEvent) {
+        guard mode == .pvp, pvpRoomId == ev.roomId, var room = pvpRoom else { return }
+        if let curVer = room.version, let newVer = ev.version, newVer <= curVer { return }
+        if let gId = ev.gameId, let curGId = room.gameId, gId != curGId {
+            Task { await refreshPvpRoom() }
+            return
+        }
+
+        let m = Move(fromR: ev.move.fromR, fromC: ev.move.fromC, toR: ev.move.toR, toC: ev.move.toC)
+        guard board[m.fromR][m.fromC] != nil else {
+            Task { await refreshPvpRoom() }
+            return
+        }
+
+        let movingSide = Side(rawValue: ev.side) ?? turn
+        let cap = board[m.toR][m.toC]
+        let note = ev.notation ?? XiangqiEngine.toNotation(boardBefore: board, move: m)
+        let nextB = XiangqiEngine.applyMove(board, move: m)
+        let nextTurn = ev.turn.flatMap(Side.init(rawValue:)) ?? movingSide.opposite
+        let chk = ev.inCheck ?? XiangqiEngine.isInCheck(nextB, side: nextTurn)
+
+        let record = MoveRecord(
+            move: m, side: movingSide, notation: note, captured: cap,
+            boardBefore: board, boardAfter: nextB, isCheck: chk
+        )
+        board = nextB
+        history.append(record)
+        selectedSquare = nil
+        legalMovesForSelected = []
+        coachHighlightMove = nil
+        pvpMoveError = nil
+        lastMove = m
+        turn = nextTurn
+        inCheckSide = chk ? nextTurn : nil
+        if replayIndex == nil {
+            pendingMoveAudio = record
+            pendingMoveAudioRecords[record.id] = record
+        }
+
+        room.version = ev.version ?? room.version
+        room.turn = ev.turn ?? nextTurn.rawValue
+        room.redTimeLeftMs = ev.redTimeLeftMs ?? room.redTimeLeftMs
+        room.blackTimeLeftMs = ev.blackTimeLeftMs ?? room.blackTimeLeftMs
+        room.moveTimeLeftMs = ev.moveTimeLeftMs
+        room.drawOffer = ev.drawOffer
+        room.serverNowMs = ev.serverNowMs ?? room.serverNowMs
+        pvpRoom = room
+
+        let nextRedMs = ev.redTimeLeftMs ?? pvpRedTimeMs
+        let nextBlackMs = ev.blackTimeLeftMs ?? pvpBlackTimeMs
+        let fallbackMoveMs: Int? = (room.moveTimeoutSec ?? 0) > 0 ? (room.moveTimeoutSec ?? 0) * 1000 : nil
+        let nextMoveMs = ev.moveTimeLeftMs ?? fallbackMoveMs
+        syncPvpClock(redMs: nextRedMs, blackMs: nextBlackMs, moveMs: nextMoveMs, restartTicker: true)
+    }
+
+    private func applyPvpEndedEvent(_ ev: PvPEndedEvent) {
+        guard mode == .pvp, pvpRoomId == ev.roomId, var room = pvpRoom else { return }
+        if let gId = ev.gameId, let curGId = room.gameId, gId != curGId { return }
+        room.status = "finished"
+        room.winner = ev.winner
+        room.endReason = ev.endReason
+        room.repetitionReason = ev.repetitionReason
+        room.version = ev.version ?? room.version
+        room.redTimeLeftMs = ev.redTimeLeftMs ?? room.redTimeLeftMs
+        room.blackTimeLeftMs = ev.blackTimeLeftMs ?? room.blackTimeLeftMs
+        room.moveTimeLeftMs = ev.moveTimeLeftMs ?? room.moveTimeLeftMs
+        pvpRoom = room
+        let nextRedMs = ev.redTimeLeftMs ?? pvpRedTimeMs
+        let nextBlackMs = ev.blackTimeLeftMs ?? pvpBlackTimeMs
+        let nextMoveMs = ev.moveTimeLeftMs ?? pvpMoveTimeLeftMs
+        syncPvpClock(redMs: nextRedMs, blackMs: nextBlackMs, moveMs: nextMoveMs, restartTicker: false)
+
+        if !gameOver {
+            let winSide = ev.winner.flatMap { Side(rawValue: $0) }
+            finishGame(winner: winSide, reason: pvpEndReasonText(ev.endReason ?? ""))
+        }
+        pvpClockTask?.cancel()
+    }
+
+    private func applyPvpChatMessage(_ message: PvPChatItem, room: PvPRoomState?) {
+        guard pvpSeenChatIds.insert(message.id).inserted else { return }
+        let fromMe = message.fromSeat.map { $0 == pvpSeat } ?? (Side(rawValue: message.side ?? "") == playerSide)
+        if fromMe, pendingPvpChat?.text == message.text {
+            pendingPvpChat = nil
+            return
+        }
+        let isSys = message.side == "sys"
+        let resolvedSenderName: String?
+        if isSys {
+            resolvedSenderName = nil
+        } else {
+            let serverName = message.senderName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !serverName.isEmpty {
+                resolvedSenderName = serverName
+            } else if fromMe {
+                resolvedSenderName = pvpPlayerLabel(for: playerSide)
+            } else {
+                let senderSide = message.side.flatMap(Side.init(rawValue:))
+                    ?? message.fromSeat.flatMap { room?.side(for: $0) }
+                    ?? playerSide.opposite
+                resolvedSenderName = room?.displayName(for: senderSide) ?? pvpPlayerLabel(for: playerSide.opposite)
+            }
+        }
+        appendChat(
+            sender: fromMe ? .user : isSys ? .system : .opponent,
+            text: message.text,
+            senderName: resolvedSenderName,
+            isPrivateCoach: false
+        )
+    }
+
+    private func applyPvpRematchUpdatedEvent(_ ev: PvPRematchUpdatedEvent) {
+        guard mode == .pvp, pvpRoomId == ev.roomId, var room = pvpRoom else { return }
+        room.version = ev.version ?? room.version
+        room.rematchOffer = ev.rematchOffer
+        room.rematchResult = ev.rematchResult
+        handleRematchResultNotice(ev.rematchResult, hasOffer: ev.rematchOffer != nil)
+
+        if let newGame = ev.newGame {
+            resetPvpGameRequests()
+            startNewGame(mode: .pvp)
+            room.gameId = newGame.gameId
+            room.status = "playing"
+            room.turn = newGame.turn ?? "r"
+            room.winner = nil
+            room.endReason = nil
+            room.repetitionReason = nil
+            room.drawOffer = nil
+            room.moves = []
+            room.rematchOffer = nil
+            if let hs = newGame.hostSide { room.hostSide = hs }
+            if let gs = newGame.guestSide { room.guestSide = gs }
+            if let pvpSeat, let side = room.side(for: pvpSeat) {
+                playerSide = side
+            }
+            turn = Side(rawValue: room.turn ?? "r") ?? .red
+            let defaultGameMs = max(0, (room.gameTimeSec ?? 0) * 1000)
+            let defaultMoveMs: Int? = (room.moveTimeoutSec ?? 0) > 0 ? (room.moveTimeoutSec ?? 0) * 1000 : nil
+            let nextRedMs = newGame.redTimeLeftMs ?? defaultGameMs
+            let nextBlackMs = newGame.blackTimeLeftMs ?? defaultGameMs
+            let nextMoveMs = newGame.moveTimeLeftMs ?? defaultMoveMs
+            pvpRoom = room
+            openingAnimationID = UUID()
+            SoundManager.shared.playGameStart()
+            syncPvpClock(redMs: nextRedMs, blackMs: nextBlackMs, moveMs: nextMoveMs, restartTicker: true)
+        } else {
+            pvpRoom = room
+        }
+    }
+
+    private func applyPvpPresenceEvent(_ ev: PvPPresenceEvent) {
+        guard mode == .pvp, pvpRoomId == ev.roomId, var room = pvpRoom else { return }
+        let opponentArrived = room.status == "waiting"
+            && ((ev.playersJoined ?? 0) >= 2 || (ev.seat != pvpSeat && ev.online))
+        if !opponentArrived {
+            room.version = ev.version ?? room.version
+        }
+        if let joined = ev.playersJoined { room.playersJoined = joined }
+        var pres = room.presence ?? PvPPresence(hostOnline: false, guestOnline: false)
+        switch ev.seat {
+        case .host: pres.hostOnline = ev.online
+        case .guest: pres.guestOnline = ev.online
+        }
+        room.presence = pres
+        pvpRoom = room
+        if opponentArrived {
+            Task { await refreshPvpRoom() }
+        }
+    }
+
+    private func applyPvpDrawUpdatedEvent(_ ev: PvPDrawUpdatedEvent) {
+        guard mode == .pvp, pvpRoomId == ev.roomId, var room = pvpRoom else { return }
+        room.version = ev.version ?? room.version
+        room.drawOffer = ev.drawOffer
+        pvpRoom = room
+    }
+
+    private func handleRematchResultNotice(_ result: PvPRematchResult?, hasOffer: Bool) {
+        if let result, handledRematchOffers.insert(result.id).inserted {
+            switch result.status {
+            case .accepted: pvpRematchNotice = nil
+            case .declined: pvpRematchNotice = "Lời mời đánh lại đã bị từ chối."
+            case .cancelled: pvpRematchNotice = "Lời mời đánh lại đã bị hủy."
+            case .expired: pvpRematchNotice = "Lời mời đánh lại đã hết hạn."
+            }
+            pvpRematchError = nil
+        } else if hasOffer {
+            pvpRematchNotice = nil
+        }
+    }
+
+    private func pvpEndReasonText(_ endReason: String) -> String {
+        switch endReason {
+        case "perpetual": return "Lặp chiếu/đuổi liên tục"
+        case "draw_repetition": return "Hòa do lặp thế cờ"
+        case "checkmate": return "Chiếu bí"
+        case "stalemate": return "Hết nước đi"
+        case "resign": return "Đầu hàng"
+        case "draw": return "Thỏa thuận hòa"
+        case "timeout_game": return "Hết thời gian trận"
+        case "timeout_move": return "Hết thời gian nước đi"
+        default: return endReason.isEmpty ? "Kết thúc" : endReason
+        }
+    }
+
+    func syncPvpClock(redMs: Int, blackMs: Int, moveMs: Int?, restartTicker: Bool) {
+        let clampedRed = max(0, redMs)
+        let clampedBlack = max(0, blackMs)
+        let clampedMove = moveMs.map { max(0, $0) }
+        pvpAnchorRedTimeMs = clampedRed
+        pvpAnchorBlackTimeMs = clampedBlack
+        pvpAnchorMoveTimeLeftMs = clampedMove
+        pvpClockAnchorDate = Date()
+        pvpRedTimeMs = clampedRed
+        pvpBlackTimeMs = clampedBlack
+        pvpMoveTimeLeftMs = clampedMove
+        if restartTicker {
+            startPvpClockTickerIfNeeded()
+        }
+    }
+
     func startPvpClockTickerIfNeeded() {
         pvpClockTask?.cancel()
+        pvpClockTask = nil
         guard mode == .pvp, pvpRoom?.status == "playing", !gameOver else { return }
+        if pvpClockAnchorDate == nil {
+            pvpClockAnchorDate = Date()
+            pvpAnchorRedTimeMs = pvpRedTimeMs
+            pvpAnchorBlackTimeMs = pvpBlackTimeMs
+            pvpAnchorMoveTimeLeftMs = pvpMoveTimeLeftMs
+        }
+        let session = gameSession
         pvpClockTask = Task {
-            while !Task.isCancelled && pvpRoom?.status == "playing" && !gameOver {
-                try? await Task.sleep(for: .seconds(1))
-                if Task.isCancelled { break }
-                if turn == .red && pvpRedTimeMs > 0 { pvpRedTimeMs = max(0, pvpRedTimeMs - 1000) }
-                if turn == .black && pvpBlackTimeMs > 0 { pvpBlackTimeMs = max(0, pvpBlackTimeMs - 1000) }
-                if let mLeft = pvpMoveTimeLeftMs, mLeft > 0 {
-                    pvpMoveTimeLeftMs = max(0, mLeft - 1000)
+            var requestedTimeoutSync = false
+            while !Task.isCancelled, mode == .pvp, pvpRoom?.status == "playing", !gameOver, gameSession == session {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled || gameSession != session { break }
+                guard let anchor = pvpClockAnchorDate else { continue }
+                let elapsedMs = max(0, Int(Date().timeIntervalSince(anchor) * 1000))
+                let hasGameTimer = (pvpRoom?.gameTimeSec ?? 0) > 0
+                let hasMoveTimer = (pvpRoom?.moveTimeoutSec ?? 0) > 0
+
+                if hasGameTimer {
+                    if turn == .red {
+                        let next = max(0, pvpAnchorRedTimeMs - elapsedMs)
+                        if (next + 999) / 1000 != (pvpRedTimeMs + 999) / 1000 || next == 0 {
+                            pvpRedTimeMs = next
+                        }
+                    } else {
+                        let next = max(0, pvpAnchorBlackTimeMs - elapsedMs)
+                        if (next + 999) / 1000 != (pvpBlackTimeMs + 999) / 1000 || next == 0 {
+                            pvpBlackTimeMs = next
+                        }
+                    }
+                }
+
+                if hasMoveTimer, let anchorMove = pvpAnchorMoveTimeLeftMs {
+                    let nextMove = max(0, anchorMove - elapsedMs)
+                    if pvpMoveTimeLeftMs.map({ (nextMove + 999) / 1000 != ($0 + 999) / 1000 }) ?? true || nextMove == 0 {
+                        pvpMoveTimeLeftMs = nextMove
+                    }
+                }
+
+                let activeGameZero = hasGameTimer && (turn == .red ? pvpRedTimeMs == 0 : pvpBlackTimeMs == 0)
+                let moveZero = hasMoveTimer && (pvpMoveTimeLeftMs ?? 1) == 0
+                if (activeGameZero || moveZero) && !requestedTimeoutSync {
+                    requestedTimeoutSync = true
+                    Task { await refreshPvpRoom() }
                 }
             }
         }

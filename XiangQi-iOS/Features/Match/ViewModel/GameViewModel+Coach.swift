@@ -4,8 +4,22 @@ import Observation
 
 extension GameViewModel {
     // MARK: - Coach & Chat
-    func appendChat(sender: ChatMessage.Sender, text: String, suggestedMove: Move? = nil) {
-        chatMessages.append(ChatMessage(sender: sender, text: text, suggestedMove: suggestedMove))
+    func appendChat(
+        sender: ChatMessage.Sender,
+        text: String,
+        senderName: String? = nil,
+        isPrivateCoach: Bool = false,
+        suggestedMove: Move? = nil
+    ) {
+        chatMessages.append(
+            ChatMessage(
+                sender: sender,
+                text: text,
+                senderName: senderName,
+                isPrivateCoach: isPrivateCoach,
+                suggestedMove: suggestedMove
+            )
+        )
         if sender != .user && !isChatOpen {
             unreadChatCount += 1
         }
@@ -19,7 +33,7 @@ extension GameViewModel {
         let roomSession = self.roomSession
         let requestID = UUID()
         coachRequestID = requestID
-        appendChat(sender: .user, text: trimmed)
+        appendChat(sender: .user, text: trimmed, isPrivateCoach: true)
         isCoachTyping = true
         coachHighlightMove = nil
 
@@ -82,7 +96,7 @@ extension GameViewModel {
                 && self.history == histSnap && self.gameOver == isOver
             let currentSuggestion = positionUnchanged ? reply.highlightMove : nil
             self.coachHighlightMove = currentSuggestion
-            self.appendChat(sender: .coach, text: reply.text, suggestedMove: currentSuggestion)
+            self.appendChat(sender: .coach, text: reply.text, isPrivateCoach: true, suggestedMove: currentSuggestion)
         }
     }
 
@@ -91,23 +105,21 @@ extension GameViewModel {
         guard !trimmed.isEmpty else { return }
 
         if mode == .pvp {
-            guard let rid = pvpRoomId, let token = pvpToken, pendingPvpChat == nil else { return }
+            guard let rid = pvpRoomId, pendingPvpChat == nil else { return }
             let text = String(trimmed.unicodeScalars.prefix(400)).trimmingCharacters(in: .whitespacesAndNewlines)
-            let message = ChatMessage(sender: .user, text: text)
+            let message = ChatMessage(
+                sender: .user,
+                text: text,
+                senderName: pvpPlayerLabel(for: playerSide),
+                isPrivateCoach: false
+            )
             pendingPvpChat = message
             pvpChatError = nil
             chatMessages.append(message)
             let session = gameSession
             Task {
                 do {
-                    let room = try await pvpService.sendChat(roomId: rid, token: token, text: message.text)
-                    guard gameSession == session else { return }
-                    applyPvpRoomState(room)
-                    if pendingPvpChat?.id == message.id {
-                        pendingPvpChat = nil
-                        chatMessages.removeAll { $0.id == message.id }
-                        pvpChatError = "Máy chủ chưa xác nhận tin nhắn."
-                    }
+                    try await pvpService.sendChat(roomId: rid, text: message.text)
                 } catch {
                     guard gameSession == session, pendingPvpChat?.id == message.id else { return }
                     pendingPvpChat = nil
@@ -144,7 +156,7 @@ extension GameViewModel {
             let currentSuggestion = self.board == boardSnap && self.turn == turnSnap && !self.gameOver
                 ? reply.highlightMove : nil
             self.coachHighlightMove = currentSuggestion
-            self.appendChat(sender: .coach, text: reply.text, suggestedMove: currentSuggestion)
+            self.appendChat(sender: .coach, text: reply.text, isPrivateCoach: true, suggestedMove: currentSuggestion)
         }
     }
 }

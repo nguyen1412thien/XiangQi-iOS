@@ -17,6 +17,7 @@ extension GameViewModel {
         }
         guard let record = removed.first else { return }
 
+        cancelCoachPrecompute()
         let previousDisplayedBoard = displayedBoard
         aiTask?.cancel()
         aiTask = nil

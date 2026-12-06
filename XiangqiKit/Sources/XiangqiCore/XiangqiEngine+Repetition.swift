@@ -1,12 +1,12 @@
 import Foundation
 
 extension XiangqiEngine {
-    enum RepetitionOutcome {
+    public enum RepetitionOutcome: Sendable {
         case perpetualOffender(Side)
         case draw
     }
 
-    static func repetitionOutcome(history: [MoveRecord]) -> RepetitionOutcome? {
+    public static func repetitionOutcome(history: [MoveRecord]) -> RepetitionOutcome? {
         guard history.count >= 4, let initialBoard = history.first?.boardBefore else { return nil }
 
         func key(_ board: [[Piece?]], turn: Side) -> String {

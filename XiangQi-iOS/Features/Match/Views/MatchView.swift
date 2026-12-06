@@ -73,6 +73,12 @@ struct MatchView: View {
                 .allowsHitTesting(false)
         }
         .tint(accent)
+        .onChange(of: inGame && scenePhase == .active, initial: true) { _, active in
+            vm.setCoachPrecomputeActive(active)
+        }
+        .onDisappear {
+            vm.setCoachPrecomputeActive(false)
+        }
         .task(id: scenePhase) {
             if scenePhase == .active {
                 await vm.resumePvpRoom()

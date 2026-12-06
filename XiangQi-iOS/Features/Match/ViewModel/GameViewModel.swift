@@ -193,6 +193,8 @@ final class GameViewModel {
         pvpSeat == offer.fromSeat
     }
 
+    @ObservationIgnored var coachPrecomputeTask: Task<Void, Never>?
+    @ObservationIgnored var isCoachPrecomputeActive = false
     var aiTask: Task<Void, Never>?
     var aiRequestID: UUID?
     var isLocalBoardFlipped = false

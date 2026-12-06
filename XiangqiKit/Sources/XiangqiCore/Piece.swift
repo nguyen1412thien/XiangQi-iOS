@@ -1,12 +1,12 @@
-enum Side: String, Codable, Sendable, CaseIterable {
+public enum Side: String, Codable, Sendable, CaseIterable {
     case red = "r"
     case black = "b"
 
-    var opposite: Side { self == .red ? .black : .red }
-    var displayName: String { self == .red ? "Đỏ" : "Đen" }
+    public var opposite: Side { self == .red ? .black : .red }
+    public var displayName: String { self == .red ? "Đỏ" : "Đen" }
 }
 
-enum PieceType: String, Codable, Sendable, CaseIterable {
+public enum PieceType: String, Codable, Sendable, CaseIterable {
     case king = "K"
     case advisor = "A"
     case elephant = "E"
@@ -16,13 +16,13 @@ enum PieceType: String, Codable, Sendable, CaseIterable {
     case pawn = "P"
 }
 
-struct Piece: Equatable, Hashable, Codable, Sendable {
-    let side: Side
-    let type: PieceType
+public struct Piece: Equatable, Hashable, Codable, Sendable {
+    public let side: Side
+    public let type: PieceType
 
-    var code: String { side.rawValue + type.rawValue }
+    public var code: String { side.rawValue + type.rawValue }
 
-    var traditionalChar: String {
+    public var traditionalChar: String {
         switch (side, type) {
         case (.red, .king): return "帥"
         case (.red, .advisor): return "仕"
@@ -41,7 +41,7 @@ struct Piece: Equatable, Hashable, Codable, Sendable {
         }
     }
 
-    var simplifiedChar: String {
+    public var simplifiedChar: String {
         switch (side, type) {
         case (.red, .king): return "帅"
         case (.red, .horse): return "马"
@@ -54,7 +54,7 @@ struct Piece: Equatable, Hashable, Codable, Sendable {
         }
     }
 
-    var vietnameseName: String {
+    public var vietnameseName: String {
         switch type {
         case .king: return "Tướng"
         case .advisor: return "Sĩ"
@@ -66,7 +66,7 @@ struct Piece: Equatable, Hashable, Codable, Sendable {
         }
     }
 
-    var wxfAbbr: String {
+    public var wxfAbbr: String {
         switch type {
         case .king: return "K"
         case .advisor: return "A"
@@ -78,7 +78,7 @@ struct Piece: Equatable, Hashable, Codable, Sendable {
         }
     }
 
-    var materialValue: Double {
+    public var materialValue: Double {
         switch type {
         case .king: return 10000
         case .rook: return 9
@@ -90,7 +90,7 @@ struct Piece: Equatable, Hashable, Codable, Sendable {
         }
     }
 
-    init?(code: String) {
+    public init?(code: String) {
         guard code.count == 2,
               let s = Side(rawValue: String(code.prefix(1))),
               let t = PieceType(rawValue: String(code.suffix(1))) else {
@@ -100,7 +100,7 @@ struct Piece: Equatable, Hashable, Codable, Sendable {
         self.type = t
     }
 
-    init(side: Side, type: PieceType) {
+    public init(side: Side, type: PieceType) {
         self.side = side
         self.type = type
     }

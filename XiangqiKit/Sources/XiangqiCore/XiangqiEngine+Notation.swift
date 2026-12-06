@@ -1,11 +1,11 @@
 import Foundation
 
 extension XiangqiEngine {
-    static func colToNumber(_ c: Int, side: Side) -> Int {
+    public static func colToNumber(_ c: Int, side: Side) -> Int {
         side == .red ? (9 - c) : (c + 1)
     }
 
-    static func toNotation(boardBefore: [[Piece?]], move: Move) -> String {
+    public static func toNotation(boardBefore: [[Piece?]], move: Move) -> String {
         guard let piece = boardBefore[move.fromR][move.fromC] else { return "" }
         let side = piece.side
         let fromCol = colToNumber(move.fromC, side: side)
@@ -38,7 +38,7 @@ extension XiangqiEngine {
         return "\(prefix)\(op)\(target)"
     }
 
-    static func toFEN(_ board: [[Piece?]], turn: Side) -> String {
+    public static func toFEN(_ board: [[Piece?]], turn: Side) -> String {
         var rowsOut: [String] = []
         for r in 0..<rows {
             var rowStr = ""
@@ -69,7 +69,7 @@ extension XiangqiEngine {
         return "\(rowsOut.joined(separator: "/")) \(turn == .red ? "w" : "b") - - 0 1"
     }
 
-    static func detectOpening(history: [MoveRecord]) -> String {
+    public static func detectOpening(history: [MoveRecord]) -> String {
         guard !history.isEmpty else { return "Chưa xác định" }
         let m1 = history[0].notation
         let m2 = history.count > 1 ? history[1].notation : ""

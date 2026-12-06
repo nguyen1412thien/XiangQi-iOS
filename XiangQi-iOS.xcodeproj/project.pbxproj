@@ -6,6 +6,13 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		AA0000E100000000000000E1 /* XiangqiCore in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000F100000000000000F1 /* XiangqiCore */; };
+		AA0000E200000000000000E2 /* XiangqiEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000F200000000000000F2 /* XiangqiEngine */; };
+		AA0000E300000000000000E3 /* XiangqiLevels in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000F300000000000000F3 /* XiangqiLevels */; };
+		AA0000E400000000000000E4 /* XiangqiCoachKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000F400000000000000F4 /* XiangqiCoachKit */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		AA0000900000000000000090 /* XiangQi-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "XiangQi-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +30,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA0000E100000000000000E1 /* XiangqiCore in Frameworks */,
+				AA0000E200000000000000E2 /* XiangqiEngine in Frameworks */,
+				AA0000E300000000000000E3 /* XiangqiLevels in Frameworks */,
+				AA0000E400000000000000E4 /* XiangqiCoachKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -57,6 +68,10 @@
 			);
 			name = "XiangQi-iOS";
 			packageProductDependencies = (
+				AA0000F100000000000000F1 /* XiangqiCore */,
+				AA0000F200000000000000F2 /* XiangqiEngine */,
+				AA0000F300000000000000F3 /* XiangqiLevels */,
+				AA0000F400000000000000F4 /* XiangqiCoachKit */,
 			);
 			productName = "XiangQi-iOS";
 			productReference = AA0000900000000000000090 /* XiangQi-iOS.app */;
@@ -87,6 +102,9 @@
 			);
 			mainGroup = AA0000500000000000000050;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				AA0000F000000000000000F0 /* XCLocalSwiftPackageReference "XiangqiKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AA0000500000000000000050;
 			projectDirPath = "";
@@ -299,6 +317,36 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		AA0000F000000000000000F0 /* XCLocalSwiftPackageReference "XiangqiKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = XiangqiKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AA0000F100000000000000F1 /* XiangqiCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000F000000000000000F0 /* XCLocalSwiftPackageReference "XiangqiKit" */;
+			productName = XiangqiCore;
+		};
+		AA0000F200000000000000F2 /* XiangqiEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000F000000000000000F0 /* XCLocalSwiftPackageReference "XiangqiKit" */;
+			productName = XiangqiEngine;
+		};
+		AA0000F300000000000000F3 /* XiangqiLevels */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000F000000000000000F0 /* XCLocalSwiftPackageReference "XiangqiKit" */;
+			productName = XiangqiLevels;
+		};
+		AA0000F400000000000000F4 /* XiangqiCoachKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000F000000000000000F0 /* XCLocalSwiftPackageReference "XiangqiKit" */;
+			productName = XiangqiCoachKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = AA0000A000000000000000A0 /* Project object */;
 }

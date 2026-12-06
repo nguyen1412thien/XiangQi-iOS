@@ -4,6 +4,7 @@ import Observation
 
 extension GameViewModel {
     func startNewGame(mode: GameMode? = nil, preferredSide: Side? = nil) {
+        cancelCoachPrecompute()
         aiTask?.cancel()
         aiTask = nil
         aiRequestID = nil
@@ -40,6 +41,7 @@ extension GameViewModel {
         isLocalBoardFlipped = false
 
         if self.mode != .pvp {
+            XiangqiAI.shared.resetSession()
             openingAnimationID = UUID()
             SoundManager.shared.playGameStart()
         }
@@ -56,6 +58,8 @@ extension GameViewModel {
             }
             if turn != playerSide {
                 triggerAIMove()
+            } else {
+                precomputeCoachSuggestion()
             }
         } else if self.mode == .local {
             playerSide = preferredSide ?? .red
@@ -130,6 +134,7 @@ extension GameViewModel {
             submitPvpMove(move, notation: notation)
             return
         }
+        cancelCoachPrecompute()
         let nextBoard = XiangqiEngine.applyMove(boardBefore, move: move)
         let oppSide = movingSide.opposite
         let oppInCheck = XiangqiEngine.isInCheck(nextBoard, side: oppSide)
@@ -209,6 +214,32 @@ extension GameViewModel {
             if turn != playerSide {
                 triggerAIMove()
             }
+        } else if isRemoteOrAI {
+            precomputeCoachSuggestion()
+        }
+    }
+
+    func setCoachPrecomputeActive(_ active: Bool) {
+        isCoachPrecomputeActive = active
+        if active {
+            precomputeCoachSuggestion()
+        } else {
+            cancelCoachPrecompute()
+        }
+    }
+
+    func cancelCoachPrecompute() {
+        coachPrecomputeTask?.cancel()
+        coachPrecomputeTask = nil
+    }
+
+    func precomputeCoachSuggestion() {
+        let isActiveMatch = mode == .ai || (mode == .pvp && pvpRoom?.status == "playing")
+        guard isCoachPrecomputeActive, isActiveMatch, turn == playerSide, !gameOver,
+              coachPrecomputeTask == nil, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+
+        coachPrecomputeTask = Task.detached(priority: .utility) { [board, turn, history] in
+            _ = XiangqiAI.shared.analyzeForCoach(board: board, side: turn, recentHistory: history)
         }
     }
 
@@ -320,6 +351,7 @@ extension GameViewModel {
     }
 
     func finishGame(winner: Side?, reason: String) {
+        cancelCoachPrecompute()
         aiTask?.cancel()
         aiTask = nil
         aiRequestID = nil

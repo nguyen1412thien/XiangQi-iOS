@@ -1,10 +1,10 @@
 import Foundation
 
-enum XiangqiEngine {
-    static let rows = 10
-    static let cols = 9
+public enum XiangqiEngine {
+    public static let rows = 10
+    public static let cols = 9
 
-    static func createInitialBoard() -> [[Piece?]] {
+    public static func createInitialBoard() -> [[Piece?]] {
         var b = Array(repeating: Array<Piece?>(repeating: nil, count: cols), count: rows)
         b[0] = [
             Piece(side: .black, type: .rook),
@@ -39,16 +39,16 @@ enum XiangqiEngine {
         return b
     }
 
-    static func inBounds(_ r: Int, _ c: Int) -> Bool {
+    public static func inBounds(_ r: Int, _ c: Int) -> Bool {
         r >= 0 && r < rows && c >= 0 && c < cols
     }
 
-    static func inPalace(_ r: Int, _ c: Int, side: Side) -> Bool {
+    public static func inPalace(_ r: Int, _ c: Int, side: Side) -> Bool {
         guard c >= 3 && c <= 5 else { return false }
         return side == .red ? (r >= 7 && r <= 9) : (r >= 0 && r <= 2)
     }
 
-    static func getPseudoMovesForPiece(_ board: [[Piece?]], r: Int, c: Int) -> [Move] {
+    public static func getPseudoMovesForPiece(_ board: [[Piece?]], r: Int, c: Int) -> [Move] {
         guard let piece = board[r][c] else { return [] }
         let side = piece.side
         var moves: [Move] = []
@@ -144,7 +144,7 @@ enum XiangqiEngine {
         return moves
     }
 
-    static func findKing(_ board: [[Piece?]], side: Side) -> BoardSquare? {
+    public static func findKing(_ board: [[Piece?]], side: Side) -> BoardSquare? {
         for r in 0..<rows {
             for c in 3...5 {
                 if let p = board[r][c], p.side == side && p.type == .king {
@@ -155,7 +155,7 @@ enum XiangqiEngine {
         return nil
     }
 
-    static func kingsFacing(_ board: [[Piece?]]) -> Bool {
+    public static func kingsFacing(_ board: [[Piece?]]) -> Bool {
         guard let rk = findKing(board, side: .red),
               let bk = findKing(board, side: .black),
               rk.c == bk.c else {
@@ -167,7 +167,7 @@ enum XiangqiEngine {
         return true
     }
 
-    static func isInCheck(_ board: [[Piece?]], side: Side) -> Bool {
+    public static func isInCheck(_ board: [[Piece?]], side: Side) -> Bool {
         if kingsFacing(board) { return true }
         guard let king = findKing(board, side: side) else { return true }
         let opp = side.opposite
@@ -184,14 +184,14 @@ enum XiangqiEngine {
         return false
     }
 
-    static func applyMove(_ board: [[Piece?]], move: Move) -> [[Piece?]] {
+    public static func applyMove(_ board: [[Piece?]], move: Move) -> [[Piece?]] {
         var next = board
         next[move.toR][move.toC] = next[move.fromR][move.fromC]
         next[move.fromR][move.fromC] = nil
         return next
     }
 
-    static func getLegalMoves(_ board: [[Piece?]], side: Side) -> [Move] {
+    public static func getLegalMoves(_ board: [[Piece?]], side: Side) -> [Move] {
         var legal: [Move] = []
         for r in 0..<rows {
             for c in 0..<cols {
@@ -208,7 +208,7 @@ enum XiangqiEngine {
         return legal
     }
 
-    static func hasLegalMove(_ board: [[Piece?]], side: Side) -> Bool {
+    public static func hasLegalMove(_ board: [[Piece?]], side: Side) -> Bool {
         for r in 0..<rows {
             for c in 0..<cols where board[r][c]?.side == side {
                 if getPseudoMovesForPiece(board, r: r, c: c).contains(where: { move in
@@ -221,7 +221,7 @@ enum XiangqiEngine {
         return false
     }
 
-    static func getLegalMovesForSquare(_ board: [[Piece?]], r: Int, c: Int) -> [Move] {
+    public static func getLegalMovesForSquare(_ board: [[Piece?]], r: Int, c: Int) -> [Move] {
         guard let p = board[r][c] else { return [] }
         return getPseudoMovesForPiece(board, r: r, c: c).filter { m in
             let next = applyMove(board, move: m)

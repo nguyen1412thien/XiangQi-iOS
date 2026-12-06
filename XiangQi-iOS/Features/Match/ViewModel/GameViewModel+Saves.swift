@@ -41,6 +41,7 @@ extension GameViewModel {
     }
 
     func loadGame(_ save: SavedGame) {
+        cancelCoachPrecompute()
         pendingMoveAudio = nil
         pendingMoveAudioRecords.removeAll()
         pendingReplayForwardAudio = nil
@@ -96,6 +97,8 @@ extension GameViewModel {
 
         if mode == .ai && !gameOver && turn != playerSide {
             triggerAIMove()
+        } else {
+            precomputeCoachSuggestion()
         }
     }
 

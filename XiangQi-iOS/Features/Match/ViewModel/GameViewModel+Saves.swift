@@ -60,6 +60,7 @@ extension GameViewModel {
         mode = save.mode
         aiLevel = save.aiLevel
         playerSide = save.playerSide
+        isLocalBoardFlipped = false
         turn = save.turn
         board = save.board
         history = save.history.map { item in

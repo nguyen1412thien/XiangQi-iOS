@@ -66,6 +66,7 @@ extension MatchView {
     var matchMenu: some View {
         MatchMenuView(
             isPvP: vm.mode == .pvp,
+            isLocal: vm.mode == .local,
             canStartNewGame: vm.mode != .pvp || vm.canOfferRematch,
             size: toolbarHeight,
             openSettings: { sheet = .settings },
@@ -76,6 +77,7 @@ extension MatchView {
                     confirmation = .mainMenu
                 }
             },
+            flipBoard: { vm.flipBoard() },
             openSaves: { sheet = .saves },
             startNewGame: requestNewGame,
             openLobby: { sheet = .lobby }

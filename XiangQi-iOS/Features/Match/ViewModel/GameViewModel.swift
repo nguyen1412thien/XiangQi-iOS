@@ -173,9 +173,13 @@ final class GameViewModel {
 
     var aiTask: Task<Void, Never>?
     var aiRequestID: UUID?
+    var isLocalBoardFlipped = false
 
     var isBoardFlipped: Bool {
-        playerSide == .black
+        if mode == .local {
+            return (playerSide == .black) != isLocalBoardFlipped
+        }
+        return playerSide == .black
     }
 
     var displayedBoard: [[Piece?]] {

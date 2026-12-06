@@ -37,6 +37,7 @@ extension GameViewModel {
         coachHighlightMove = nil
         inCheckSide = nil
         replayIndex = nil
+        isLocalBoardFlipped = false
 
         if self.mode != .pvp {
             openingAnimationID = UUID()
@@ -59,6 +60,11 @@ extension GameViewModel {
         } else if self.mode == .local {
             playerSide = preferredSide ?? .red
         }
+    }
+
+    func flipBoard() {
+        guard mode == .local else { return }
+        isLocalBoardFlipped.toggle()
     }
 
     func canHumanInteract() -> Bool {

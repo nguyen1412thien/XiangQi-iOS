@@ -58,6 +58,11 @@ struct MatchView: View {
                 gameScreen
                     .safeAreaInset(edge: .bottom, spacing: 8) {
                         gameToolbar
+                            .background {
+                                Color.clear
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { vm.clearSelection() }
+                            }
                     }
             } else {
                 mainMenu

@@ -17,7 +17,7 @@ XiangQi-iOS/
 │   │   ├── ViewModel/    GameViewModel (+Lifecycle, +Replay, +Coach, +Saves, +PvPRoom, +PvPSync)
 │   │   ├── Components/   MatchClockView, MatchMenuView
 │   │   └── Board/        SpriteKitBoardView, WoodGrainArt, XiangqiBoardScene (+BoardSurface,
-│   │                     +Pieces, +MoveAnimation, +PieceRendering, +Hints, +Ambience)
+│   │                     +Pieces, +MoveAnimation, +PieceRendering, +Hints, +Ambience, +Interaction)
 │   ├── Coach/            XiangqiCoach, CoachChatSheet, ChatMessage
 │   ├── History/          MoveHistorySheet, ReplayControls
 │   ├── PvP/              PvPService, PvPRoomModels, PvPLobbySheet

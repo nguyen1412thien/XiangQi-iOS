@@ -96,7 +96,7 @@ extension XiangqiBoardScene {
         for (square, piece) in pieceNodes {
             piece.outline?.removeFromParent()
             piece.outline = nil
-            let selected = square == selectedSquare && piece !== movingPiece
+            let selected = square == selectedSquare && piece !== movingPiece && piece !== draggedNode
             guard selected || square == lastDestination else { continue }
 
             if currentTheme == .woodGrain {

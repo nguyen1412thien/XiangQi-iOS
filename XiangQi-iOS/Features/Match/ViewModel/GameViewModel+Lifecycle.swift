@@ -72,13 +72,28 @@ extension GameViewModel {
         }
     }
 
+    func clearSelection() {
+        guard selectedSquare != nil || !legalMovesForSelected.isEmpty else { return }
+        selectedSquare = nil
+        legalMovesForSelected = []
+    }
+
+    func handlePieceDrag(from origin: BoardSquare, to destination: BoardSquare) {
+        guard canHumanInteract(), origin != destination else { return }
+        let legal = XiangqiEngine.getLegalMovesForSquare(board, r: origin.r, c: origin.c)
+        guard let move = legal.first(where: { $0.toR == destination.r && $0.toC == destination.c }) else {
+            SoundManager.shared.playInvalidMove()
+            return
+        }
+        executeMove(move, isRemoteOrAI: false)
+    }
+
     func handleSquareTap(r: Int, c: Int) {
         guard canHumanInteract() else { return }
 
         if let sel = selectedSquare {
             if sel.r == r && sel.c == c {
-                selectedSquare = nil
-                legalMovesForSelected = []
+                clearSelection()
                 return
             }
             if let move = legalMovesForSelected.first(where: { $0.toR == r && $0.toC == c }) {
@@ -93,8 +108,7 @@ extension GameViewModel {
             SoundManager.shared.playSelect()
         } else {
             if selectedSquare != nil { SoundManager.shared.playInvalidMove() }
-            selectedSquare = nil
-            legalMovesForSelected = []
+            clearSelection()
         }
     }
 

@@ -21,6 +21,10 @@ struct SpriteKitBoardView: UIViewRepresentable {
     let onMoveContact: (UUID) -> Void
     let onUndoMoveContact: (UUID) -> Void
     let onSquareTapped: (Int, Int) -> Void
+    let canInteract: Bool
+    let activeTurn: Side
+    let onPieceDragged: (BoardSquare, BoardSquare) -> Void
+    let onDeselect: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -34,6 +38,7 @@ struct SpriteKitBoardView: UIViewRepresentable {
         skView.backgroundColor = .clear
         skView.ignoresSiblingOrder = false
         skView.preferredFramesPerSecond = 60
+        skView.isMultipleTouchEnabled = false
 
         let scene = XiangqiBoardScene(size: .zero)
         scene.scaleMode = .resizeFill
@@ -54,6 +59,8 @@ struct SpriteKitBoardView: UIViewRepresentable {
         scene.onMoveContact = onMoveContact
         scene.onUndoMoveContact = onUndoMoveContact
         scene.onSquareTapped = onSquareTapped
+        scene.onPieceDragged = onPieceDragged
+        scene.onDeselect = onDeselect
         scene.updateState(
             board: board,
             theme: theme,
@@ -69,7 +76,9 @@ struct SpriteKitBoardView: UIViewRepresentable {
             moveIsCheck: moveIsCheck,
             openingAnimationID: openingAnimationID,
             undoMoves: undoMoves,
-            undoMoveAudioID: undoMoveAudioID
+            undoMoveAudioID: undoMoveAudioID,
+            canInteract: canInteract,
+            activeTurn: activeTurn
         )
     }
 

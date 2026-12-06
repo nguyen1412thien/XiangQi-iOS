@@ -135,12 +135,20 @@ extension XiangqiBoardScene {
         movingPiece = mover
         prepareMoverForFlight(mover)
 
+        let isDraggedDrop = pendingDraggedDrop
+        pendingDraggedDrop = false
+
         let isCapture = capturedPiece != nil
         let target = pointFor(r: destination.r, c: destination.c)
-        let distance = Double(hypot(target.x - mover.position.x, target.y - mover.position.y) / cellSize)
-        let baseTravel = moveTravelDuration(distance: distance, mover: mover)
-        let checkSpeedFactor = reduceMotion ? 0.86 : (mover.woodArt == nil ? 0.74 : 0.92)
-        let travel = isCheck ? baseTravel * checkSpeedFactor : baseTravel
+        let travel: TimeInterval
+        if isDraggedDrop {
+            travel = reduceMotion ? 0.04 : 0.06
+        } else {
+            let distance = Double(hypot(target.x - mover.position.x, target.y - mover.position.y) / cellSize)
+            let baseTravel = moveTravelDuration(distance: distance, mover: mover)
+            let checkSpeedFactor = reduceMotion ? 0.86 : (mover.woodArt == nil ? 0.74 : 0.92)
+            travel = isCheck ? baseTravel * checkSpeedFactor : baseTravel
+        }
         let motion = travelAction(to: target, duration: travel, mover: mover)
 
         mover.run(.sequence([

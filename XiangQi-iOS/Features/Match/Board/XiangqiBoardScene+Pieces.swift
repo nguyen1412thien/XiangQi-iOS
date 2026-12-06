@@ -177,7 +177,7 @@ extension XiangqiBoardScene {
     func updateSelection() {
         for (square, node) in pieceNodes {
             let selected = square == selectedSquare
-            guard node !== movingPiece, selected != node.isSelected else { continue }
+            guard node !== movingPiece, node !== draggedNode, selected != node.isSelected else { continue }
             node.isSelected = selected
             node.removeAction(forKey: "pose")
             node.removeAction(forKey: "wood-shadow")

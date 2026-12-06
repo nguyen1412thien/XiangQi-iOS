@@ -44,6 +44,11 @@ extension MatchView {
             .frame(maxWidth: 1100, maxHeight: .infinity)
             .frame(maxWidth: .infinity)
         }
+        .background {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { vm.clearSelection() }
+        }
     }
 
     @ViewBuilder
@@ -54,6 +59,8 @@ extension MatchView {
                 .font(.caption.monospacedDigit().weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 4)
+                .contentShape(Rectangle())
+                .onTapGesture { vm.clearSelection() }
         }
     }
 
@@ -84,7 +91,11 @@ extension MatchView {
             undoMoveAudioID: vm.undoMoveAudioID,
             onMoveContact: { vm.playMoveAudio(id: $0) },
             onUndoMoveContact: { vm.playUndoMoveAudio(id: $0) },
-            onSquareTapped: { vm.handleSquareTap(r: $0, c: $1) }
+            onSquareTapped: { vm.handleSquareTap(r: $0, c: $1) },
+            canInteract: vm.canHumanInteract(),
+            activeTurn: vm.turn,
+            onPieceDragged: { vm.handlePieceDrag(from: $0, to: $1) },
+            onDeselect: { vm.clearSelection() }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
@@ -151,5 +162,7 @@ extension MatchView {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+        .contentShape(.rect(cornerRadius: 16))
+        .onTapGesture { vm.clearSelection() }
     }
 }

@@ -12,6 +12,24 @@ final class XiangqiBoardScene: SKScene {
     var lastReportedAudioID: UUID?
 
     var onSquareTapped: ((Int, Int) -> Void)?
+    var onPieceDragged: ((BoardSquare, BoardSquare) -> Void)?
+    var onDeselect: (() -> Void)?
+    var canInteract = true
+    var activeTurn: Side = .red
+
+    struct DragSession {
+        let touch: UITouch
+        let origin: BoardSquare
+        let node: PieceNode
+        let startPoint: CGPoint
+        let wasAlreadySelected: Bool
+        var isDragging = false
+        var hoveredSquare: BoardSquare?
+    }
+
+    var dragSession: DragSession?
+    var dragHoverNode: SKNode?
+    var pendingDraggedDrop = false
 
     let ambienceLayer = SKNode()
     let boardLayer = SKNode()
@@ -126,6 +144,7 @@ final class XiangqiBoardScene: SKScene {
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
         guard didSetupLayers, oldSize != size, size.width > 10, size.height > 10 else { return }
+        cancelDrag(animated: false)
         recomputeGeometry()
         rebuildBoard()
         rebuildPieces()
@@ -149,8 +168,16 @@ final class XiangqiBoardScene: SKScene {
         moveIsCheck: Bool,
         openingAnimationID: UUID,
         undoMoves: [Move],
-        undoMoveAudioID: UUID?
+        undoMoveAudioID: UUID?,
+        canInteract: Bool,
+        activeTurn: Side
     ) {
+        self.canInteract = canInteract
+        self.activeTurn = activeTurn
+        if !canInteract {
+            cancelDrag(animated: false)
+        }
+
         let themeChanged = theme != currentTheme
         let styleChanged = pieceStyle != currentPieceStyle
         let flipChanged = isFlipped != self.isFlipped
@@ -191,12 +218,14 @@ final class XiangqiBoardScene: SKScene {
             rebuildAmbience()
         }
         if piecesChanged {
+            cancelDrag(animated: false)
             awaitingMoveContact = false
             undoChainActive = false
             rebuildPieces()
             if let moveAudioID { reportMoveContact(moveAudioID) }
             if let undoMoveAudioID { reportUndoMoveContact(undoMoveAudioID) }
         } else if boardChanged {
+            cancelDrag(animated: false)
             if undoChainActive {
                 undoChainActive = false
                 awaitingMoveContact = false
@@ -272,14 +301,5 @@ final class XiangqiBoardScene: SKScene {
         let c = isFlipped ? (8 - dispC) : dispC
         let r = isFlipped ? dispR : (9 - dispR)
         return BoardSquare(r: r, c: c)
-    }
-
-    // MARK: - Touch Handling
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = touches.first else { return }
-        let loc = touch.location(in: self)
-        if let sq = squareFor(point: loc) {
-            onSquareTapped?(sq.r, sq.c)
-        }
     }
 }

@@ -33,10 +33,12 @@ struct MatchMenuView: View, Equatable {
                         .menuActionDismissBehavior(.disabled)
                 }
                 Button("Lưu", systemImage: "tray.and.arrow.down", action: openSaves)
-                Button("Ván mới", systemImage: "plus.circle", action: startNewGame)
-                    .disabled(!canStartNewGame)
+                if !isPvP {
+                    Button("Ván mới", systemImage: "plus.circle", action: startNewGame)
+                        .disabled(!canStartNewGame)
+                }
                 if isPvP {
-                    Button("Phòng PvP", systemImage: "person.2", action: openLobby)
+                    Button("Phòng trực tuyến", systemImage: "person.2", action: openLobby)
                 }
             }
         } label: {

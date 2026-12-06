@@ -44,7 +44,8 @@ extension GameViewModel {
         let session = roomSession
         do {
             let response = try await pvpService.createRoom(hostSide: hostSide, gameTimeSec: gameTimeSec,
-                                                          moveTimeoutSec: moveTimeoutSec)
+                                                          moveTimeoutSec: moveTimeoutSec,
+                                                          playerName: effectivePvpDisplayName)
             guard !Task.isCancelled, roomSession == session else { return }
             if !enterPvpRoom(response, isHost: true) {
                 pvpError = response.error ?? "Không tạo được phòng."
@@ -65,7 +66,8 @@ extension GameViewModel {
         let session = roomSession
         let savedToken = UserDefaults.standard.string(forKey: "xiangqi_pvp_token_\(rid)")
         do {
-            let response = try await pvpService.joinRoom(roomId: rid, savedToken: savedToken)
+            let response = try await pvpService.joinRoom(roomId: rid, savedToken: savedToken,
+                                                        playerName: effectivePvpDisplayName)
             guard !Task.isCancelled, roomSession == session else { return false }
             if enterPvpRoom(response, isHost: false) { return true }
             pvpError = response.error ?? "Không thể vào phòng."

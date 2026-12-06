@@ -1,5 +1,4 @@
 import SwiftUI
-import CoreImage.CIFilterBuiltins
 
 struct PvPLobbySheet: View {
     @Environment(GameViewModel.self) private var vm
@@ -7,6 +6,7 @@ struct PvPLobbySheet: View {
 
     let isReplacingGame: Bool
     let onEnterRoom: () -> Void
+    let onLeaveRoom: () -> Void
 
     @State private var actionToConfirm: RoomAction?
     @State private var hostSide: SidePreference = .random
@@ -18,9 +18,9 @@ struct PvPLobbySheet: View {
 
     private enum RoomAction { case create, join, leave }
 
-    private static let qrContext = CIContext()
-
     var body: some View {
+        @Bindable var bindableVM = vm
+
         NavigationStack {
             Form {
                 if let rid = vm.pvpRoomId, vm.mode == .pvp {
@@ -32,86 +32,127 @@ struct PvPLobbySheet: View {
                                 .font(.title3.monospaced().bold())
                                 .textSelection(.enabled)
                         }
-                        HStack {
-                            Text("Phe của bạn")
-                            Spacer()
-                            Text(vm.playerSide.displayName)
-                                .foregroundStyle(vm.playerSide == .red ? .red : .primary)
-                        }
-                        if let qrImg = generateQRCode(from: "https://chinesechess-yqxn.onrender.com/?room=\(rid)") {
-                            HStack {
-                                Spacer()
-                                Image(uiImage: qrImg)
-                                    .interpolation(.none)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 160, height: 160)
-                                    .padding(8)
-                                    .background(.white)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                                    .accessibilityLabel("Mã QR mời vào phòng")
-                                Spacer()
-                            }
-                        }
+
                         Button {
                             UIPasteboard.general.string = rid
                             didCopyCode = true
                         } label: {
-                            Label(didCopyCode ? "Đã sao chép" : "Sao chép mã phòng",
-                                  systemImage: didCopyCode ? "checkmark" : "document.on.document")
+                            Label(
+                                didCopyCode ? "Đã sao chép" : "Sao chép mã phòng",
+                                systemImage: didCopyCode ? "checkmark" : "document.on.document"
+                            )
                         }
                         .onChange(of: rid) { didCopyCode = false }
+
+                        ShareLink(
+                            item: "Mời bạn vào chơi Cờ Tướng PvP! Mã phòng: \(rid)",
+                            subject: Text("Mời chơi Cờ Tướng PvP")
+                        ) {
+                            Label("Chia sẻ mã phòng", systemImage: "square.and.arrow.up")
+                        }
+
+                        HStack {
+                            Text("Phe của bạn")
+                            Spacer()
+                            Text(vm.playerSide.displayName)
+                                .foregroundStyle(vm.playerSide == .red ? .red : .secondary)
+                        }
+
+                        seatRow(label: "Phe Đỏ", side: .red)
+                        seatRow(label: "Phe Đen", side: .black)
+
+                        HStack {
+                            Text("Tổng thời gian")
+                            Spacer()
+                            Text(formatGameTime(vm.pvpRoom?.gameTimeSec ?? (Int(gameTimeSec) ?? 0)))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        HStack {
+                            Text("Thời gian mỗi nước")
+                            Spacer()
+                            Text(formatMoveTimeout(vm.pvpRoom?.moveTimeoutSec ?? (Int(moveTimeoutSec) ?? 0)))
+                                .foregroundStyle(.secondary)
+                        }
+
                         Button("Rời phòng", role: .destructive) {
-                            request(.leave)
+                            actionToConfirm = .leave
                         }
                     }
                 } else {
+                    Section("Thông tin người chơi") {
+                        TextField("Tên hiển thị", text: $bindableVM.pvpDisplayName)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                            .onChange(of: bindableVM.pvpDisplayName) { _, newValue in
+                                if newValue.count > 20 {
+                                    bindableVM.pvpDisplayName = String(newValue.prefix(20))
+                                }
+                            }
+                    }
+
                     Section("Tạo phòng mới") {
                         Picker("Phe của bạn", selection: $hostSide) {
                             ForEach(SidePreference.allCases) { p in
                                 Text(p.title).tag(p)
                             }
                         }
-                        Picker("Thời gian mỗi bên", selection: $gameTimeSec) {
+
+                        Picker(selection: $gameTimeSec) {
+                            Text("3 phút").tag("180")
                             Text("5 phút").tag("300")
                             Text("10 phút").tag("600")
                             Text("15 phút").tag("900")
+                            Text("30 phút").tag("1800")
                             Text("Không giới hạn").tag("0")
+                        } label: {
+                            Text("Tổng thời gian")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
-                        Picker("Giới hạn mỗi nước", selection: $moveTimeoutSec) {
+
+                        Picker(selection: $moveTimeoutSec) {
+                            Text("15 giây").tag("15")
                             Text("30 giây").tag("30")
                             Text("60 giây").tag("60")
+                            Text("90 giây").tag("90")
                             Text("Không giới hạn").tag("0")
+                        } label: {
+                            Text("Thời gian mỗi nước")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
 
                         Button {
                             request(.create)
                         } label: {
-                            HStack {
-                                Text("Tạo phòng & Lấy mã mời")
-                                if pendingAction == .create { Spacer(); ProgressView() }
-                            }
+                            Label("Tạo phòng trực tuyến", systemImage: "plus.circle.fill")
                         }
                         .disabled(pendingAction != nil)
                     }
 
-                    Section("Vào phòng đã có") {
-                        TextField("Nhập mã phòng (vd: A1B2C3)...", text: $joinCode)
+                    Section("Tham gia phòng") {
+                        TextField("Nhập mã phòng", text: $joinCode)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
 
                         Button {
                             request(.join)
                         } label: {
-                            HStack {
-                                Text("Vào phòng")
-                                if pendingAction == .join {
-                                    Spacer()
-                                    ProgressView()
-                                }
-                            }
+                            Label("Vào phòng", systemImage: "arrow.right.circle.fill")
                         }
                         .disabled(pendingAction != nil || joinCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+
+                if pendingAction != nil {
+                    Section {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Đang kết nối máy chủ PvP...")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
 
@@ -119,20 +160,29 @@ struct PvPLobbySheet: View {
                     Section {
                         Text(err)
                             .foregroundStyle(.red)
+                            .font(.caption)
                     }
                 }
             }
             .scrollDismissesKeyboard(.never)
-            .alert(actionToConfirm == .leave ? "Rời phòng PvP?" : "Thay thế ván đang chơi?", isPresented: Binding(
-                get: { actionToConfirm != nil },
-                set: { if !$0 { actionToConfirm = nil } }
-            ), presenting: actionToConfirm) { action in
-                Button(action == .leave ? "Rời phòng" : "Tiếp tục", role: .destructive) { perform(action) }
+            .alert(
+                actionToConfirm == .leave ? "Rời phòng PvP?" : "Thay thế ván đang chơi?",
+                isPresented: Binding(
+                    get: { actionToConfirm != nil },
+                    set: { if !$0 { actionToConfirm = nil } }
+                ),
+                presenting: actionToConfirm
+            ) { action in
+                Button(action == .leave ? "Rời phòng" : "Tiếp tục", role: .destructive) {
+                    perform(action)
+                }
                 Button("Hủy", role: .cancel) {}
             } message: { action in
-                Text(action == .leave ? "Bạn sẽ rời ván PvP hiện tại." : "Vào phòng PvP sẽ thay thế ván hiện tại.")
+                Text(action == .leave
+                    ? "Bạn sẽ rời phòng PvP hiện tại và quay về màn hình chính."
+                    : "Vào phòng PvP sẽ thay thế ván hiện tại.")
             }
-            .navigationTitle("Chơi với bạn bè (PvP)")
+            .navigationTitle("Phòng trực tuyến")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -147,16 +197,29 @@ struct PvPLobbySheet: View {
         .presentationDetents([.medium, .large])
         .presentationContentInteraction(.scrolls)
         .interactiveDismissDisabled(pendingAction != nil)
-        .onChange(of: playingRoomID) { _, roomID in
-            guard roomID != nil, pendingAction != .join else { return }
-            onEnterRoom()
-            dismiss()
+    }
+
+    @ViewBuilder
+    private func seatRow(label: String, side: Side) -> some View {
+        let isMine = vm.playerSide == side
+        let isJoined = isMine || (vm.pvpRoom?.playersJoined ?? 1) >= 2 || vm.pvpRoom?.status == "playing"
+        HStack {
+            Text(label)
+            Spacer()
+            Text(isJoined ? vm.pvpPlayerLabel(for: side) : "Đang chờ...")
+                .foregroundStyle(isJoined ? .primary : .secondary)
+                .lineLimit(1)
         }
     }
 
-    private var playingRoomID: String? {
-        guard vm.mode == .pvp, let room = vm.pvpRoom, room.status == "playing" else { return nil }
-        return room.roomId
+    private func formatGameTime(_ seconds: Int) -> String {
+        if seconds <= 0 { return "Không giới hạn" }
+        return "\(seconds / 60) phút"
+    }
+
+    private func formatMoveTimeout(_ seconds: Int) -> String {
+        if seconds <= 0 { return "Không giới hạn" }
+        return "\(seconds) giây"
     }
 
     private func request(_ action: RoomAction) {
@@ -174,7 +237,10 @@ struct PvPLobbySheet: View {
             switch action {
             case .create:
                 await vm.createPvpRoom(hostSide: hostSide, gameTimeSec: gameTimeSec, moveTimeoutSec: moveTimeoutSec)
-                if vm.pvpRoomId != nil { onEnterRoom() }
+                if vm.pvpRoomId != nil {
+                    onEnterRoom()
+                    dismiss()
+                }
             case .join:
                 if await vm.joinPvpRoom(roomId: joinCode) {
                     onEnterRoom()
@@ -182,18 +248,9 @@ struct PvPLobbySheet: View {
                 }
             case .leave:
                 vm.leavePvpRoom()
-                vm.startNewGame(mode: .ai)
+                onLeaveRoom()
+                dismiss()
             }
         }
-    }
-
-    private func generateQRCode(from string: String) -> UIImage? {
-        let qrFilter = CIFilter.qrCodeGenerator()
-        qrFilter.message = Data(string.utf8)
-        guard let outputImage = qrFilter.outputImage,
-              let cgimg = Self.qrContext.createCGImage(outputImage, from: outputImage.extent) else {
-            return nil
-        }
-        return UIImage(cgImage: cgimg)
     }
 }

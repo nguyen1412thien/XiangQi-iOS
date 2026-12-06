@@ -63,6 +63,7 @@ struct PvPChatItem: Codable, Sendable, Identifiable {
     let id: String
     let side: String?
     let fromSeat: PvPSeat?
+    let senderName: String?
     let text: String
 }
 
@@ -84,6 +85,10 @@ struct PvPRoomState: Decodable, Sendable {
     let gameId: Int?
     let hostSide: Side?
     let guestSide: Side?
+    let hostName: String?
+    let guestName: String?
+    let redName: String?
+    let blackName: String?
     let playersJoined: Int?
     let rematchOffer: PvPRematchOffer?
     let rematchResult: PvPRematchResult?
@@ -94,6 +99,18 @@ struct PvPRoomState: Decodable, Sendable {
 
     func side(for seat: PvPSeat) -> Side? {
         seat == .host ? hostSide : guestSide
+    }
+
+    func displayName(for side: Side) -> String? {
+        let raw: String?
+        switch side {
+        case .red:
+            raw = redName ?? (hostSide == .red ? hostName : guestSide == .red ? guestName : nil)
+        case .black:
+            raw = blackName ?? (hostSide == .black ? hostName : guestSide == .black ? guestName : nil)
+        }
+        let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     let moves: [PvPRoomHistoryItem]?

@@ -170,6 +170,12 @@ extension MatchView {
                 .strokeBorder(accent.opacity(0.18), lineWidth: 1)
         }
         .contentShape(.rect(cornerRadius: 16))
-        .onTapGesture { vm.clearSelection() }
+        .onTapGesture {
+            if vm.mode == .pvp, vm.pvpRoom?.status == "waiting" {
+                sheet = .lobby
+            } else {
+                vm.clearSelection()
+            }
+        }
     }
 }

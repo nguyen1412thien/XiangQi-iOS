@@ -19,28 +19,34 @@ final class PvPService {
         let errorDescription: String?
     }
 
-    func createRoom(hostSide: SidePreference, gameTimeSec: String, moveTimeoutSec: String) async throws -> PvPCreateResponse {
+    func createRoom(hostSide: SidePreference, gameTimeSec: String, moveTimeoutSec: String, playerName: String? = nil) async throws -> PvPCreateResponse {
         let url = URL(string: "\(Self.baseURL)/api/rooms")!
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "hostSide": hostSide.rawValue,
             "gameTimeSec": gameTimeSec,
             "moveTimeoutSec": moveTimeoutSec
         ]
+        if let name = playerName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            body["playerName"] = name
+        }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: req)
         return try JSONDecoder().decode(PvPCreateResponse.self, from: data)
     }
 
-    func joinRoom(roomId: String, savedToken: String?) async throws -> PvPCreateResponse {
+    func joinRoom(roomId: String, savedToken: String?, playerName: String? = nil) async throws -> PvPCreateResponse {
         let rid = roomId.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let url = URL(string: "\(Self.baseURL)/api/rooms/\(rid)/join")!
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = ["playerToken": savedToken as Any]
+        var body: [String: Any] = ["playerToken": savedToken as Any]
+        if let name = playerName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            body["playerName"] = name
+        }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: req)
         return try JSONDecoder().decode(PvPCreateResponse.self, from: data)

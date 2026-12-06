@@ -108,7 +108,11 @@ struct MatchView: View {
                 case .saves:
                     SavedGamesSheet()
                 case .lobby:
-                    PvPLobbySheet(isReplacingGame: inGame) { inGame = true }
+                    PvPLobbySheet(
+                        isReplacingGame: inGame,
+                        onEnterRoom: { inGame = true },
+                        onLeaveRoom: { returnToMainMenu() }
+                    )
                 }
             }
             .tint(accent)

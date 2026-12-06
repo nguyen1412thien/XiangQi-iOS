@@ -45,6 +45,25 @@ final class GameViewModel {
     var winStreak: Int {
         didSet { UserDefaults.standard.set(winStreak, forKey: "xiangqi_win_streak") }
     }
+    var pvpDisplayName: String {
+        didSet { UserDefaults.standard.set(pvpDisplayName, forKey: "xiangqi_pvp_display_name") }
+    }
+
+    var effectivePvpDisplayName: String {
+        let trimmed = pvpDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "Kỳ thủ" }
+        return String(trimmed.prefix(20))
+    }
+
+    func pvpPlayerLabel(for side: Side) -> String {
+        if let serverName = pvpRoom?.displayName(for: side) {
+            return serverName
+        }
+        if mode == .pvp, side == playerSide {
+            return effectivePvpDisplayName
+        }
+        return side.displayName
+    }
 
     struct PendingUndoEvent {
         let id = UUID()
@@ -250,6 +269,7 @@ final class GameViewModel {
         self.geminiApiKey = UserDefaults.standard.string(forKey: "xiangqi_gemini_key") ?? ""
 
         self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
+        self.pvpDisplayName = UserDefaults.standard.string(forKey: "xiangqi_pvp_display_name") ?? ""
 
         SoundManager.shared.isEnabled = soundPref
         SoundManager.shared.isHapticsEnabled = hapticsPref

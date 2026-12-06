@@ -94,7 +94,16 @@ extension GameViewModel {
             if fromMe, pendingPvpChat?.text == message.text {
                 pendingPvpChat = nil
             } else {
-                appendChat(sender: fromMe ? .user : message.side == "sys" ? .system : .opponent, text: message.text)
+                let isSys = message.side == "sys"
+                let displayText: String
+                if !fromMe, !isSys,
+                   let oppName = message.senderName ?? room.displayName(for: playerSide.opposite),
+                   !oppName.isEmpty {
+                    displayText = "**\(oppName)**: \(message.text)"
+                } else {
+                    displayText = message.text
+                }
+                appendChat(sender: fromMe ? .user : isSys ? .system : .opponent, text: displayText)
             }
         }
 

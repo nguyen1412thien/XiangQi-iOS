@@ -3,6 +3,32 @@ import SpriteKit
 import UIKit
 
 extension XiangqiBoardScene {
+    func inferSingleMove(from prev: [[Piece?]], to next: [[Piece?]]) -> Move? {
+        var fromSq: (r: Int, c: Int)?
+        var toSq: (r: Int, c: Int)?
+        for r in 0..<10 {
+            for c in 0..<9 {
+                let a = prev[r][c], b = next[r][c]
+                if a == b { continue }
+                if a != nil && b == nil {
+                    if fromSq != nil { return nil }
+                    fromSq = (r, c)
+                } else if b != nil {
+                    if toSq != nil { return nil }
+                    toSq = (r, c)
+                }
+            }
+        }
+        guard let f = fromSq, let t = toSq, next[t.r][t.c] == prev[f.r][f.c] else { return nil }
+        return Move(fromR: f.r, fromC: f.c, toR: t.r, toC: t.c)
+    }
+
+    func animatableMove(prev: [[Piece?]], next: [[Piece?]], hint: Move?) -> Move? {
+        if let h = hint, prev[h.fromR][h.fromC] != nil,
+           XiangqiEngine.applyMove(prev, move: h) == next { return h }
+        return inferSingleMove(from: prev, to: next)
+    }
+
     /// states[0] = board sau khi lùi; states[i+1] = applyMove(states[i], moves[i]).
     func undoStates(from board: [[Piece?]], moves: [Move]) -> [[[Piece?]]]? {
         var states: [[[Piece?]]] = [board]
@@ -109,6 +135,7 @@ extension XiangqiBoardScene {
                 if self.movingPiece === mover { self.movingPiece = nil }
                 self.updateSelection()
                 self.updatePieceOutlines()
+                if !isIntermediate { self.flushDeferredRelayout() }
                 onFinished?()
             }
         ]), withKey: "flight")
@@ -178,6 +205,7 @@ extension XiangqiBoardScene {
                 if self.movingPiece === mover { self.movingPiece = nil }
                 self.updateSelection()
                 self.updatePieceOutlines()
+                self.flushDeferredRelayout()
             }
         ]), withKey: "flight")
     }

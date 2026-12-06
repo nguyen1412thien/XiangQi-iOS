@@ -51,7 +51,9 @@ struct SpriteKitBoardView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: SKView, context: Context) {
+        if uiView.isPaused { uiView.isPaused = false }
         guard let scene = context.coordinator.scene else { return }
+        scene.isPaused = false
         configure(scene)
     }
 

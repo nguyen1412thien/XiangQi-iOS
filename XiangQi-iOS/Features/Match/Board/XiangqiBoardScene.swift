@@ -107,6 +107,7 @@ final class XiangqiBoardScene: SKScene {
     lazy var redDisc = makeDiscTexture(isRed: true)
     lazy var blackDisc = makeDiscTexture(isRed: false)
     var didSetupLayers = false
+    var needsLayoutRebuild = false
     var openingAnimationID: UUID?
     var openingAnimationRequestID: UUID?
     var pendingOpeningSquares: [BoardSquare] = []
@@ -141,9 +142,7 @@ final class XiangqiBoardScene: SKScene {
         animateOpeningIfNeeded()
     }
 
-    override func didChangeSize(_ oldSize: CGSize) {
-        super.didChangeSize(oldSize)
-        guard didSetupLayers, oldSize != size, size.width > 10, size.height > 10 else { return }
+    func relayoutAndRebuild() {
         cancelDrag(animated: false)
         recomputeGeometry()
         rebuildBoard()
@@ -151,6 +150,24 @@ final class XiangqiBoardScene: SKScene {
         rebuildMoveTrail()
         rebuildHints()
         rebuildAmbience()
+    }
+
+    func flushDeferredRelayout() {
+        if needsLayoutRebuild, movingPiece == nil, !awaitingMoveContact, !undoChainActive {
+            needsLayoutRebuild = false
+            relayoutAndRebuild()
+        }
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        super.didChangeSize(oldSize)
+        guard didSetupLayers, size.width > 10, size.height > 10,
+              abs(size.width - oldSize.width) > 0.5 || abs(size.height - oldSize.height) > 0.5 else { return }
+        if movingPiece != nil || awaitingMoveContact || undoChainActive {
+            needsLayoutRebuild = true
+            return
+        }
+        relayoutAndRebuild()
     }
 
     func updateState(
@@ -218,6 +235,9 @@ final class XiangqiBoardScene: SKScene {
             rebuildAmbience()
         }
         if piecesChanged {
+            #if DEBUG
+            print("[BoardScene] updateState: rebuild: piecesChanged reduceMotion=\(reduceMotion)")
+            #endif
             cancelDrag(animated: false)
             awaitingMoveContact = false
             undoChainActive = false
@@ -227,6 +247,9 @@ final class XiangqiBoardScene: SKScene {
         } else if boardChanged {
             cancelDrag(animated: false)
             if undoChainActive {
+                #if DEBUG
+                print("[BoardScene] updateState: rebuild: undoChainActive reduceMotion=\(reduceMotion)")
+                #endif
                 undoChainActive = false
                 awaitingMoveContact = false
                 rebuildPieces()
@@ -235,12 +258,15 @@ final class XiangqiBoardScene: SKScene {
             } else if !undoMoves.isEmpty,
                       let states = undoStates(from: board, moves: undoMoves),
                       states.last == prevBoard {
+                #if DEBUG
+                print("[BoardScene] updateState: animate undo reduceMotion=\(reduceMotion)")
+                #endif
                 runUndoStep(undoMoves, states: states, index: undoMoves.count - 1, audioID: undoMoveAudioID)
-            } else if moveAudioID != nil,
-               let move = lastMove,
-               prevBoard[move.fromR][move.fromC] != nil,
-               XiangqiEngine.applyMove(prevBoard, move: move) == board,
-               let mover = pieceNodes[BoardSquare(r: move.fromR, c: move.fromC)] {
+            } else if let move = animatableMove(prev: prevBoard, next: board, hint: lastMove),
+                      let mover = pieceNodes[BoardSquare(r: move.fromR, c: move.fromC)] {
+                #if DEBUG
+                print("[BoardScene] updateState: animate reduceMotion=\(reduceMotion)")
+                #endif
                 animateMove(
                     move,
                     mover: mover,
@@ -248,6 +274,9 @@ final class XiangqiBoardScene: SKScene {
                     isCheck: moveIsCheck
                 )
             } else {
+                #if DEBUG
+                print("[BoardScene] updateState: rebuild: no animatable move reduceMotion=\(reduceMotion)")
+                #endif
                 awaitingMoveContact = false
                 rebuildPieces()
                 if let moveAudioID { reportMoveContact(moveAudioID) }

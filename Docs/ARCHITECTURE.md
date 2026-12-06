@@ -33,7 +33,7 @@ XiangQi-iOS/
 
 Config/                   Info.plist
 Designs/                  Tài liệu thiết kế, preview (KHÔNG nằm trong target)
-Docs/                     Tài liệu kỹ thuật
+Docs/                     Tài liệu kỹ thuật (`ARCHITECTURE.md`, `DESIGN_RULES.md`)
 ```
 
 ## Quy tắc
@@ -44,3 +44,4 @@ Docs/                     Tài liệu kỹ thuật
 - `Core/` không import SwiftUI/UIKit/SpriteKit.
 - Thêm tài nguyên: đặt trong `Resources/`; tên file phải duy nhất trong toàn bundle
   (synchronized group copy phẳng vào bundle root).
+- Màu sắc & chủ đề UI: tuân thủ [DESIGN_RULES.md](file:///Users/nguyenthien1412/Documents/ChineseChess/XiangQi-iOS/Docs/DESIGN_RULES.md) (mọi token màu đặt trong `VisualTheme`, không hardcode màu chủ đạo trong View).

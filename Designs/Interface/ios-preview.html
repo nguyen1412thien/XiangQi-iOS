@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>XiangQi iOS — Giao diện</title>
+<style>
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  background: #171614;
+  color: #f6f0e6;
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: #171614; }
+button, input { font: inherit; }
+button { color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 3px solid #e8b66d; outline-offset: 2px; }
+.preview { max-width: 1360px; margin: 0 auto; padding: 28px 24px 44px; }
+.preview-header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
+.eyebrow { margin: 0 0 7px; color: #d3a66a; font-size: 11px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+h1 { margin: 0; font: 700 clamp(30px, 5vw, 48px)/1.05 Georgia, serif; }
+.subtitle { margin: 8px 0 0; color: #c9c0b5; font-size: 14px; }
+.controls { display: grid; justify-items: end; gap: 10px; max-width: 100%; }
+.scheme-switch, .theme-switch { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+.control-label { align-self: center; margin-right: 4px; color: #bdb3a8; font-size: 12px; }
+.control-button { min-height: 40px; padding: 0 13px; border: 1px solid #655c52; border-radius: 22px; background: #292621; }
+.control-button[aria-pressed="true"] { border-color: #f2d9b4; background: #f2d9b4; color: #312216; }
+.gallery { display: flex; gap: 20px; overflow-x: auto; padding: 2px 2px 18px; scroll-snap-type: x mandatory; scrollbar-color: #655c52 transparent; }
+figure { flex: 0 0 390px; width: 390px; margin: 0; scroll-snap-align: start; }
+figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 9px; color: #e8dfd3; font-size: 14px; font-weight: 650; }
+figcaption small { color: #a9a095; font-size: 11px; font-weight: 500; }
+.phone {
+  --ink: #211a17;
+  --secondary: #60544c;
+  --paper: #faf7f0;
+  --edge: #ded1c0;
+  --accent: #942f23;
+  --glass: #fff9;
+  position: relative;
+  width: 390px;
+  height: 844px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #756b60;
+  border-radius: 42px;
+  color: var(--ink);
+  background: linear-gradient(135deg, #faf0de, #f5f5ed);
+  box-shadow: 0 18px 45px #0005, inset 0 0 0 1px #ffffff38;
+}
+.phone.dark { --ink: #fff4e8; --secondary: #d7c6b8; --paper: #28231f; --edge: #51443a; --accent: #ffa995; --glass: #eee1d320; background: linear-gradient(135deg, #2b211c, #151515); }
+.phone[data-theme="wood-grain"] { background-image: linear-gradient(#1b1713a6, #14110fbb), url("assets/wood-grain/grain-backdrop.jpg"); background-position: center; background-size: cover; }
+.phone[data-theme="pixel"] { background-image: linear-gradient(#171814b8, #11120fdb), url("assets/pixel/pixel-bg.jpg"); background-position: center; background-size: cover; }
+.phone[data-theme="paper-map"] { background-image: linear-gradient(#291d13b0, #18120edb), url("assets/paper-map/map-bg.jpg"); background-position: center; background-size: cover; }
+.phone[data-theme="nulltale"] { background: radial-gradient(ellipse at 50% 20%, #392844, #17121c 75%); }
+.phone::before { position: absolute; z-index: 8; top: 0; left: 50%; width: 154px; height: 29px; transform: translateX(-50%); border-radius: 0 0 18px 18px; background: #111; content: ""; pointer-events: none; }
+.phone::after { position: absolute; z-index: 8; bottom: 8px; left: 50%; width: 134px; height: 5px; transform: translateX(-50%); border-radius: 3px; background: var(--ink); content: ""; pointer-events: none; }
+.device-status { position: absolute; z-index: 7; inset: 0 0 auto; display: flex; height: 46px; justify-content: space-between; padding: 12px 25px 0; color: var(--ink); font-size: 13px; font-weight: 700; }
+.status-right { display: flex; gap: 5px; align-items: center; }
+.status-battery { width: 19px; height: 10px; border: 1.5px solid currentColor; border-radius: 3px; }
+.status-battery::after { display: block; width: 12px; height: 5px; margin: 1px; border-radius: 1px; background: currentColor; content: ""; }
+.glass { border: 1px solid #ffffff63; background: var(--glass); box-shadow: inset 0 1px 1px #ffffff30, 0 6px 17px #20130b16; backdrop-filter: blur(18px) saturate(1.2); }
+.round-button { display: grid; width: 46px; height: 46px; place-items: center; border: 0; border-radius: 50%; font-size: 21px; }
+.home-view { position: absolute; inset: 0 18px; display: grid; align-content: center; gap: 25px; padding-top: 20px; }
+.brand { position: relative; text-align: center; }
+.brand::before { position: absolute; z-index: -1; inset: -18px 10px 0; background: repeating-linear-gradient(90deg, transparent 0 19px, #ad8c6928 19px 20px), repeating-linear-gradient(0deg, transparent 0 19px, #ad8c6928 19px 20px); content: ""; mask-image: radial-gradient(ellipse, #000, transparent 70%); }
+.seal { display: grid; width: 72px; height: 72px; margin: auto; place-items: center; border-radius: 19px; outline: 1px solid #ffffff6b; outline-offset: -6px; background: #973024; color: white; font: 650 43px Georgia, serif; }
+.brand-name { margin: 14px 0 0; color: var(--secondary); font: 600 14px Georgia, serif; letter-spacing: .11em; }
+.choices { display: grid; gap: 10px; }
+.choice { display: flex; width: 100%; min-height: 66px; align-items: center; gap: 13px; padding: 10px 14px; border-radius: 22px; text-align: left; }
+.mode-mark { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 12px; font-weight: 800; }
+.choice-copy { min-width: 0; flex: 1; }
+.choice strong, .choice small { display: block; }
+.choice small { margin-top: 3px; color: var(--secondary); font-size: 12px; }
+.chevron { color: var(--secondary); font-size: 20px; }
+.match { position: absolute; inset: 47px 0 28px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 7px; padding: 8px 12px 6px; }
+.match-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.turn { min-width: 0; flex: 1; padding: 9px 13px; border: 1px solid var(--edge); border-radius: 16px; background: var(--paper); }
+.turn-label { display: block; color: var(--secondary); font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.turn strong { display: block; margin-top: 2px; font-size: 14px; }
+.menu-trigger { width: 42px; height: 42px; border: 1px solid var(--edge); border-radius: 50%; background: var(--glass); font-size: 20px; }
+.board { display: block; width: 100%; height: 100%; min-height: 0; }
+.board-note { position: absolute; right: 12px; bottom: 75px; left: 12px; display: flex; justify-content: center; pointer-events: none; }
+.board-note span { padding: 6px 10px; border: 1px solid #ffffff3d; border-radius: 14px; background: #181511b8; color: #fff4e8; font-size: 10px; }
+.toolbar { display: flex; justify-content: center; gap: 7px; }
+.toolbar button { min-width: 82px; min-height: 54px; padding: 6px 8px; border: 1px solid #ffffff52; border-radius: 21px; background: var(--glass); color: var(--ink); font-size: 11px; font-weight: 650; }
+.toolbar button span { display: block; margin-bottom: 2px; color: var(--accent); font-size: 17px; line-height: 1; }
+.toolbar button:last-child { color: var(--accent); }
+.overlay { position: absolute; z-index: 4; inset: 0; display: flex; align-items: end; background: #0005; }
+.sheet { width: 100%; max-height: 84%; overflow: hidden; border-radius: 29px 29px 0 0; background: color-mix(in srgb, var(--paper) 96%, transparent); color: var(--ink); box-shadow: 0 -12px 38px #0002; }
+.sheet.large { max-height: 90%; }
+.grabber { width: 34px; height: 5px; margin: 9px auto 8px; border-radius: 8px; background: var(--edge); }
+.sheet-heading { position: relative; display: flex; min-height: 46px; align-items: center; justify-content: center; padding: 0 56px; border-bottom: 1px solid var(--edge); font-size: 16px; font-weight: 700; }
+.sheet-heading button { position: absolute; right: 10px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--secondary); font-size: 22px; }
+.sheet-body { max-height: min(660px, calc(84vh - 82px)); overflow: auto; padding: 12px 14px 22px; }
+.sheet.large .sheet-body { max-height: min(720px, calc(90vh - 82px)); }
+.menu-group { overflow: hidden; margin-bottom: 11px; border: 1px solid var(--edge); border-radius: 18px; background: var(--paper); }
+.menu-row { display: flex; width: 100%; min-height: 48px; align-items: center; gap: 12px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--edge); background: transparent; color: var(--ink); text-align: left; }
+.menu-row:last-child { border-bottom: 0; }
+.menu-row .row-icon { width: 24px; color: var(--accent); text-align: center; font-size: 18px; }
+.menu-row .row-arrow { margin-left: auto; color: var(--secondary); }
+.history-controls { display: flex; justify-content: center; gap: 7px; margin: 4px 0 16px; }
+.history-controls button { min-width: 42px; min-height: 42px; border: 1px solid var(--edge); border-radius: 14px; background: var(--glass); color: var(--ink); }
+.move-list { margin: 0; padding: 0; list-style: none; }
+.move-list li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--edge); font-size: 14px; }
+.move-list small { color: var(--secondary); }
+.confirm { align-self: center; margin: auto 18px; padding: 20px 16px 16px; border: 1px solid var(--edge); border-radius: 24px; background: var(--paper); text-align: center; box-shadow: 0 12px 45px #0003; }
+.confirm h3 { margin: 0 0 8px; font-size: 17px; }
+.confirm p { margin: 0 0 17px; color: var(--secondary); font-size: 13px; line-height: 1.5; }
+.confirm-actions { display: flex; gap: 8px; }
+.confirm-actions button { min-height: 44px; flex: 1; border: 0; border-radius: 18px; background: #6b62581c; font-size: 12px; font-weight: 700; }
+.confirm-actions .destructive { background: var(--accent); color: #fff; }
+.chat-intro { margin: 0 0 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, #4e8d68 36%, var(--edge)); border-radius: 15px; background: color-mix(in srgb, #4e8d68 10%, var(--paper)); color: var(--secondary); font-size: 11px; line-height: 1.45; }
+.chat-intro strong { color: #39734f; }
+.dark .chat-intro strong { color: #8ed4a4; }
+.chat-thread { display: grid; gap: 9px; max-height: 265px; overflow: auto; padding: 3px 1px 8px; }
+.bubble-row { display: flex; }
+.bubble-row.user { justify-content: end; }
+.bubble { max-width: 82%; padding: 9px 11px; border: 1px solid var(--edge); border-radius: 15px; background: var(--glass); font-size: 12px; line-height: 1.45; }
+.bubble-row.user .bubble { border-color: color-mix(in srgb, var(--accent) 20%, var(--edge)); background: color-mix(in srgb, var(--accent) 16%, var(--paper)); }
+.bubble-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; color: var(--secondary); font-size: 10px; font-weight: 700; }
+.visibility { color: #39734f; }
+.dark .visibility { color: #8ed4a4; }
+.arrow-action { display: block; margin-top: 8px; padding: 6px 8px; border: 1px solid var(--edge); border-radius: 12px; background: transparent; color: var(--accent); font-size: 10px; font-weight: 700; }
+.prompt-list { display: flex; gap: 7px; overflow-x: auto; padding: 2px 0 8px; }
+.prompt-list button { flex: none; min-height: 36px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 18px; background: var(--glass); color: var(--ink); font-size: 10px; font-weight: 650; }
+.composer { display: flex; gap: 7px; padding-top: 8px; border-top: 1px solid var(--edge); }
+.composer input { min-width: 0; min-height: 42px; flex: 1; padding: 0 13px; border: 1px solid var(--edge); border-radius: 22px; background: var(--glass); color: var(--ink); font-size: 12px; }
+.composer button { min-width: 44px; min-height: 42px; border: 0; border-radius: 50%; background: var(--accent); color: white; font-size: 16px; font-weight: 750; }
+.section-title { margin: 10px 2px 7px; color: var(--secondary); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.settings-options { display: grid; gap: 6px; }
+.setting-choice { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 13px; background: var(--glass); color: var(--ink); text-align: left; font-size: 12px; }
+.setting-choice[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--paper)); }
+.checkmark { color: var(--accent); font-weight: 800; }
+.setting-row { display: flex; min-height: 45px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; border-bottom: 1px solid var(--edge); font-size: 12px; }
+.toggle { width: 46px; height: 27px; padding: 3px; border: 0; border-radius: 16px; background: #8b847b; text-align: left; }
+.toggle::after { display: block; width: 21px; height: 21px; border-radius: 50%; background: white; content: ""; transition: transform .18s ease; }
+.toggle[aria-pressed="true"] { background: #4c9a68; }
+.toggle[aria-pressed="true"]::after { transform: translateX(19px); }
+.settings-footer { display: flex; justify-content: end; padding-top: 12px; }
+.settings-footer button { min-height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: var(--accent); color: white; font-size: 12px; font-weight: 700; }
+.empty-note { margin: 8px 0; color: var(--secondary); font-size: 11px; line-height: 1.45; }
+.board-arrow { color: #fff; }
+@media (max-width: 700px) {
+  .preview { padding: 18px 12px 28px; }
+  .preview-header { align-items: start; }
+  .controls { justify-items: start; }
+  .scheme-switch, .theme-switch { justify-content: start; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100vw - 24px); padding: 2px 2px 5px; }
+  .gallery { margin-right: -12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<main class="preview">
+  <header class="preview-header">
+    <div>
+      <p class="eyebrow">XiangQi · iOS</p>
+      <h1>Giao diện ứng dụng</h1>
+      <p class="subtitle">Bản xem trước iPhone 13 · 390 × 844 pt · cập nhật theo các màn hình SwiftUI hiện tại</p>
+    </div>
+    <div class="controls">
+      <nav class="scheme-switch" aria-label="Giao diện sáng tối">
+        <span class="control-label">Hiển thị</span>
+        <button class="control-button" data-scheme-choice="light" aria-pressed="true">Sáng</button>
+        <button class="control-button" data-scheme-choice="dark" aria-pressed="false">Tối</button>
+      </nav>
+      <nav class="theme-switch" aria-label="Chủ đề bàn cờ">
+        <span class="control-label">Chủ đề</span>
+        <button class="control-button" data-theme-choice="classic" aria-pressed="true">Cổ điển</button>
+        <button class="control-button" data-theme-choice="pixel" aria-pressed="false">Đền Đá Cổ</button>
+        <button class="control-button" data-theme-choice="paper-map" aria-pressed="false">Bản Đồ Cổ</button>
+        <button class="control-button" data-theme-choice="nulltale" aria-pressed="false">Hầm Ngục Tối</button>
+        <button class="control-button" data-theme-choice="wood-grain" aria-pressed="false">Vân Gỗ</button>
+      </nav>
+    </div>
+  </header>
+  <section class="gallery" id="screens" aria-label="Các màn hình ứng dụng"></section>
+</main>
+<script>
+const themePalette = {
+  classic: { board: "#dfb77b", line: "#593c21", red: "#92291f", black: "#302820", token: "#f5ddb0" },
+  pixel: { board: "#615c4c", line: "#c5b889", red: "#a83b30", black: "#272a25", token: "#e7d4a3" },
+  "paper-map": { board: "#ead7ac", line: "#70523b", red: "#a23929", black: "#40342b", token: "#f7e9c9" },
+  nulltale: { board: "#28232e", line: "#9b7bb6", red: "#ff766c", black: "#d0bedf", token: "#352e3c" },
+  "wood-grain": { board: "#dcb477", line: "#80562f", red: "#8d2418", black: "#33271f", token: "#f2d5a5" }
+};
+const assetPaths = {
+  "wood-grain": {
+    board: "assets/wood-grain/grain-board.png",
+    piece: "assets/wood-grain/grain-qizi_1.png"
+  },
+  pixel: {
+    board: "assets/pixel/pixel-board.jpg",
+    redPiece: "assets/pixel/pixel-piece-red.jpg",
+    bluePiece: "assets/pixel/pixel-piece-blue.jpg"
+  },
+  "paper-map": {
+    board: "assets/paper-map/map-board.jpg",
+    redPiece: "assets/paper-map/map-piece-red.jpg",
+    bluePiece: "assets/paper-map/map-piece-blue.jpg"
+  }
+};
+const images = {};
+for (const [theme, entries] of Object.entries(assetPaths)) {
+  images[theme] = {};
+  for (const [kind, src] of Object.entries(entries)) {
+    const image = new Image();
+    image.onload = drawBoards;
+    image.src = src;
+    images[theme][kind] = image;
+  }
+}
+let scheme = "light";
+let selectedTheme = "classic";
+let mode = "pvp";
+let showArrow = false;
+let activeScreen = "home";
+let chatMessages = [
+  { sender: "coach", text: "Chào bạn! Các câu hỏi gợi ý bên dưới chỉ bạn và cố vấn thấy." },
+  { sender: "user", text: "Gợi ý nước đi", private: true },
+  { sender: "coach", text: "Có thể cân nhắc tiến Tốt ở trung lộ để mở thêm đường tấn công.", private: true, arrow: true }
+];
+const gallery = document.querySelector("#screens");
+
+function statusBar() {
+  return `<div class="device-status"><span>9:41</span><span class="status-right" aria-hidden="true"><span>●●●</span><span>◔</span><span class="status-battery"></span></span></div>`;
+}
+
+function phone(content) {
+  return `<div class="phone ${scheme}" data-theme="${selectedTheme}">${statusBar()}${content}</div>`;
+}
+
+function homeScreen() {
+  return `<button class="round-button glass" style="position:absolute;z-index:2;right:18px;top:52px" aria-label="Cài đặt" data-go="settings">⚙</button>
+    <div class="home-view">
+      <div class="brand"><div class="seal" aria-hidden="true">象</div><p class="brand-name">XiangQi</p></div>
+      <div class="choices">
+        <button class="choice glass" data-mode="ai"><span class="mode-mark">AI</span><span class="choice-copy"><strong>Chơi với máy</strong><small>Chọn cấp độ và bên chơi</small></span><span class="chevron">›</span></button>
+        <button class="choice glass" data-mode="local"><span class="mode-mark">2P</span><span class="choice-copy"><strong>Hai người chơi</strong><small>Chơi cùng thiết bị</small></span><span class="chevron">›</span></button>
+        <button class="choice glass" data-mode="pvp"><span class="mode-mark">PvP</span><span class="choice-copy"><strong>Chơi trực tuyến</strong><small>Tạo hoặc tham gia phòng</small></span><span class="chevron">›</span></button>
+      </div>
+    </div>`;
+}
+
+function boardScreen() {
+  const coachButton = mode === "local" ? "" : `<button data-go="chat"><span>${mode === "pvp" ? "◌" : "✧"}</span>${mode === "pvp" ? "Chat" : "Cố vấn"}</button>`;
+  const undoButton = mode === "pvp" ? "" : `<button data-action="undo"><span>↶</span>Lùi</button>`;
+  return `<div class="match">
+    <div class="match-top"><div class="turn"><span class="turn-label">${mode === "pvp" ? "Ván PvP" : mode === "ai" ? "Đấu với máy" : "Hai người chơi"}</span><strong>Lượt Đỏ đi</strong></div><button class="menu-trigger" aria-label="Mở menu" data-go="menu">···</button></div>
+    <canvas class="board" role="img" aria-label="Bàn cờ Xiangqi, dấu nước đi cuối và gợi ý riêng nếu đang bật"></canvas>
+    ${showArrow ? `<div class="board-note"><span>Mũi tên gợi ý chỉ hiển thị trên máy bạn</span></div>` : ""}
+    <div class="toolbar"><button data-go="history"><span>☷</span>Biên bản</button>${undoButton}${coachButton}<button data-go="resign"><span>⚑</span>Đầu hàng</button></div>
+  </div>`;
+}
+
+function panel(title, body, size = "") {
+  return `<div class="overlay"><section class="sheet ${size}" aria-label="${title}"><div class="grabber"></div><div class="sheet-heading">${title}<button aria-label="Đóng" data-go="match">×</button></div><div class="sheet-body">${body}</div></section></div>`;
+}
+
+function menuPanel() {
+  return panel("Menu", `<div class="menu-group">
+    <button class="menu-row" data-go="settings"><span class="row-icon">⚙</span>Cài đặt<span class="row-arrow">›</span></button>
+    <button class="menu-row" data-go="home"><span class="row-icon">⌂</span>Menu chính<span class="row-arrow">›</span></button>
+  </div><div class="menu-group">
+    <button class="menu-row" data-go="history"><span class="row-icon">☷</span>Biên bản<span class="row-arrow">›</span></button>
+    <button class="menu-row" data-action="save"><span class="row-icon">⌑</span>Lưu ván<span class="row-arrow">›</span></button>
+    <button class="menu-row" data-action="new"><span class="row-icon">＋</span>Ván mới<span class="row-arrow">›</span></button>
+    ${mode === "pvp" ? `<button class="menu-row" data-action="lobby"><span class="row-icon">♙</span>Phòng PvP<span class="row-arrow">›</span></button>` : ""}
+  </div>`);
+}
+
+function historyPanel() {
+  return panel("Biên bản (2 nước)", `<div class="history-controls" aria-label="Điều khiển xem lại"><button aria-label="Về đầu ván">|◀</button><button aria-label="Nước trước">‹</button><button aria-label="Phát lại">▶</button><button aria-label="Nước sau">›</button><button aria-label="Về hiện tại">▶|</button></div>
+    <ol class="move-list"><li><span>1. P5+1</span><small>Đỏ · Tiến Tốt</small></li><li><span>2. H8+7</span><small>Đen · Mã tiến</small></li></ol>`);
+}
+
+function chatThread() {
+  return chatMessages.map(message => {
+    const isUser = message.sender === "user";
+    const label = isUser ? "Bạn" : "Cố vấn";
+    const visibility = message.private ? `<span class="visibility">Riêng tư · chỉ bạn thấy</span>` : "";
+    const arrow = message.arrow ? `<button class="arrow-action" data-action="show-arrow">Xem mũi tên trên bàn cờ ↗</button>` : "";
+    return `<div class="bubble-row ${isUser ? "user" : ""}"><article class="bubble"><div class="bubble-label"><span>${label}</span>${visibility}</div><div>${escapeHtml(message.text)}</div>${arrow}</article></div>`;
+  }).join("");
+}
+
+function chatPanel() {
+  return panel("Chat Phòng PvP", `<p class="chat-intro"><strong>Trao đổi riêng với cố vấn.</strong> Câu hỏi nhanh và phản hồi của cố vấn chỉ hiển thị trên thiết bị bạn; tin nhắn gõ vào ô bên dưới được gửi vào chat phòng PvP.</p>
+    <div class="chat-thread" id="chat-thread">${chatThread()}</div>
+    <div class="prompt-list" aria-label="Câu hỏi riêng cho cố vấn">
+      <button data-private-prompt="Gợi ý nước đi">Gợi ý nước đi</button>
+      <button data-private-prompt="Đánh giá thế cờ">Đánh giá thế cờ</button>
+      <button data-private-prompt="Nước đi vừa rồi ổn không?">Nước đi vừa rồi ổn không?</button>
+    </div>
+    <form class="composer" data-public-chat><input name="message" aria-label="Tin nhắn gửi vào phòng" placeholder="Nhắn cho đối thủ…"><button aria-label="Gửi tin nhắn">↑</button></form>`, "large");
+}
+
+function settingsPanel() {
+  return panel("Cài đặt", `<p class="section-title">Đồ họa & quân cờ · Chủ đề</p>
+    <div class="settings-options">
+      <button class="setting-choice" data-theme-choice="classic" aria-pressed="false">Cổ điển <span class="checkmark"></span></button>
+      <button class="setting-choice" data-theme-choice="pixel" aria-pressed="false">Đền Đá Cổ (Pixel) <span class="checkmark"></span></button>
+      <button class="setting-choice" data-theme-choice="paper-map" aria-pressed="false">Bản Đồ Cổ (Giấy Da) <span class="checkmark"></span></button>
+      <button class="setting-choice" data-theme-choice="nulltale" aria-pressed="false">Hầm Ngục Tối <span class="checkmark"></span></button>
+      <button class="setting-choice" data-theme-choice="wood-grain" aria-pressed="false">Vân Gỗ <span class="checkmark"></span></button>
+    </div>
+    <p class="section-title">Âm thanh & trợ lý</p>
+    <div class="setting-row"><span>Âm thanh</span><button class="toggle" aria-label="Bật tắt âm thanh" aria-pressed="true" data-toggle></button></div>
+    <div class="setting-row"><span>Rung</span><button class="toggle" aria-label="Bật tắt rung" aria-pressed="true" data-toggle></button></div>
+    <div class="setting-row"><span>Giọng chiếu</span><button class="setting-choice" data-voice-choice aria-pressed="false">Giọng 1　⌄</button></div>
+    <p class="empty-note">Có thể đổi giữa hai giọng báo chiếu trong phần cài đặt của ứng dụng.</p>
+    <div class="settings-footer"><button data-go="match">Xong</button></div>`, "large");
+}
+
+function confirmationPanel() {
+  return `<div class="overlay"><section class="confirm" role="alertdialog" aria-label="Xác nhận đầu hàng"><h3>Đầu hàng ván cờ này?</h3><p>Đối phương sẽ được tính thắng ván này.</p><div class="confirm-actions"><button data-go="match">Tiếp tục chơi</button><button class="destructive" data-action="confirm-resign">Đầu hàng</button></div></section></div>`;
+}
+
+function render() {
+  const scrollLeft = gallery.scrollLeft;
+  const views = [
+    ["home", "Menu chính", "Chọn chế độ chơi", homeScreen()],
+    ["match", "Trong ván", `${mode === "pvp" ? "PvP" : mode === "ai" ? "AI" : "2P"} · bàn cờ`, boardScreen()],
+    ["history", "Biên bản", "Xem lại nước đi", boardScreen() + historyPanel()],
+    ["menu", "Menu trong ván", "Các hành động", boardScreen() + menuPanel()],
+    ["resign", "Xác nhận đầu hàng", "Hộp thoại", boardScreen() + confirmationPanel()],
+    ["chat", "Chat Phòng PvP", "Tin nhắn riêng tư", boardScreen() + chatPanel()],
+    ["settings", "Cài đặt", "Chủ đề và tùy chọn", boardScreen() + settingsPanel()]
+  ];
+  gallery.innerHTML = views.map(([id, title, caption, content]) => `<figure id="screen-${id}" data-screen-label="${title}"><figcaption>${title}<small>${caption}</small></figcaption>${phone(content)}</figure>`).join("");
+  gallery.scrollLeft = scrollLeft;
+  applyAppearance();
+}
+
+function applyAppearance() {
+  document.querySelectorAll(".phone").forEach(phone => {
+    phone.classList.toggle("dark", scheme === "dark");
+    phone.classList.toggle("light", scheme === "light");
+    phone.dataset.theme = selectedTheme;
+  });
+  document.querySelectorAll("[data-scheme-choice]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.schemeChoice === scheme)));
+  document.querySelectorAll("[data-theme-choice]").forEach(button => {
+    const selected = button.dataset.themeChoice === selectedTheme;
+    button.setAttribute("aria-pressed", String(selected));
+    const mark = button.querySelector(".checkmark");
+    if (mark) mark.textContent = selected ? "✓" : "";
+  });
+  drawBoards();
+}
+
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+
+function drawBoards() {
+  document.querySelectorAll("canvas.board").forEach(drawBoard);
+}
+
+function drawBoard(canvas) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const colors = themePalette[selectedTheme];
+  const unit = Math.min((width - 18) / 9.48, (height - 18) / 10.48);
+  const x = (width - unit * 8) / 2;
+  const y = (height - unit * 9) / 2;
+  const boardX = x - unit * .74;
+  const boardY = y - unit * .74;
+  const boardWidth = unit * 9.48;
+  const boardHeight = unit * 10.48;
+  const texture = images[selectedTheme]?.board;
+  if (texture?.complete && texture.naturalWidth) {
+    ctx.drawImage(texture, boardX, boardY, boardWidth, boardHeight);
+  } else {
+    ctx.beginPath();
+    ctx.roundRect(boardX, boardY, boardWidth, boardHeight, 11);
+    ctx.fillStyle = colors.board;
+    ctx.fill();
+    ctx.strokeStyle = colors.line;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+  const px = col => x + col * unit;
+  const py = row => y + row * unit;
+  if (selectedTheme !== "wood-grain") {
+    ctx.beginPath();
+    ctx.lineWidth = selectedTheme === "pixel" ? 1.5 : 1;
+    ctx.strokeStyle = colors.line;
+    ctx.globalAlpha = .84;
+    for (let row = 0; row < 10; row++) {
+      ctx.moveTo(px(0), py(row));
+      ctx.lineTo(px(8), py(row));
+    }
+    for (let col = 0; col < 9; col++) {
+      if (col === 0 || col === 8) {
+        ctx.moveTo(px(col), py(0));
+        ctx.lineTo(px(col), py(9));
+      } else {
+        ctx.moveTo(px(col), py(0));
+        ctx.lineTo(px(col), py(4));
+        ctx.moveTo(px(col), py(5));
+        ctx.lineTo(px(col), py(9));
+      }
+    }
+    ctx.moveTo(px(3), py(0)); ctx.lineTo(px(5), py(2));
+    ctx.moveTo(px(5), py(0)); ctx.lineTo(px(3), py(2));
+    ctx.moveTo(px(3), py(7)); ctx.lineTo(px(5), py(9));
+    ctx.moveTo(px(5), py(7)); ctx.lineTo(px(3), py(9));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 ${unit * .5}px "PingFang SC", serif`;
+  ctx.fillStyle = colors.line;
+  ctx.fillText("楚　河", px(2), py(4.5));
+  ctx.fillText("漢　界", px(6), py(4.5));
+
+  const pieces = [
+    [0,0,"車","black"],[0,1,"馬","black"],[0,2,"象","black"],[0,3,"士","black"],[0,4,"將","black"],[0,5,"士","black"],[0,6,"象","black"],[0,7,"馬","black"],[0,8,"車","black"],
+    [2,1,"砲","black"],[2,7,"砲","black"],[2,6,"馬","black"],
+    [3,0,"卒","black"],[3,2,"卒","black"],[3,4,"卒","black"],[3,6,"卒","black"],[3,8,"卒","black"],
+    [6,0,"兵","red"],[6,2,"兵","red"],[6,6,"兵","red"],[6,8,"兵","red"],[5,4,"兵","red"],
+    [7,1,"炮","red"],[7,7,"炮","red"],
+    [9,0,"俥","red"],[9,1,"傌","red"],[9,2,"相","red"],[9,3,"仕","red"],[9,4,"帥","red"],[9,5,"仕","red"],[9,6,"相","red"],[9,7,"傌","red"],[9,8,"俥","red"]
+  ];
+  const radius = unit * .39;
+  for (const [row, col, glyph, side] of pieces) {
+    const centerX = px(col);
+    const centerY = py(row);
+    const sideColor = side === "red" ? colors.red : colors.black;
+    const pieceImage = images[selectedTheme]?.[side === "red" ? "redPiece" : "bluePiece"];
+    const woodPiece = images[selectedTheme]?.piece;
+    if (pieceImage?.complete && pieceImage.naturalWidth) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius * 1.06, 0, Math.PI * 2);
+      ctx.clip();
+      const scale = selectedTheme === "pixel" ? 1.28 : 1.24;
+      ctx.drawImage(pieceImage, centerX - radius * scale, centerY - radius * scale, radius * 2 * scale, radius * 2 * scale);
+      ctx.restore();
+    } else if (selectedTheme === "wood-grain" && woodPiece?.complete && woodPiece.naturalWidth) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(woodPiece, centerX - radius, centerY - radius, radius * 2, radius * 2);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius * 1.09, 0, Math.PI * 2);
+      ctx.fillStyle = colors.token;
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius * 1.04, 0, Math.PI * 2);
+    ctx.lineWidth = selectedTheme === "pixel" ? 2.4 : 1.8;
+    ctx.strokeStyle = sideColor;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${unit * .56}px "PingFang SC", serif`;
+    ctx.fillStyle = sideColor;
+    ctx.fillText(glyph, centerX, centerY + .5);
+  }
+
+  ctx.beginPath();
+  ctx.arc(px(4), py(5), radius * 1.27, 0, Math.PI * 2);
+  ctx.strokeStyle = "#fffdf2";
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px(6), py(2), radius * 1.25, 0, Math.PI * 2);
+  ctx.strokeStyle = "#398bd2";
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  if (showArrow) {
+    const from = { x: px(4), y: py(5) };
+    const to = { x: px(4), y: py(4) };
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.strokeStyle = "#16894f";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(to.x, to.y);
+    ctx.lineTo(to.x - 9 * Math.cos(angle - Math.PI / 6), to.y - 9 * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(to.x - 9 * Math.cos(angle + Math.PI / 6), to.y - 9 * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fillStyle = "#16894f";
+    ctx.fill();
+  }
+}
+
+function goTo(id) {
+  activeScreen = id;
+  const target = document.querySelector(`#screen-${id}`);
+  if (!target) return;
+  target.scrollIntoView({ block: "nearest", inline: "start", behavior: "smooth" });
+}
+
+function promptReply(prompt) {
+  if (prompt === "Đánh giá thế cờ") return "Thế cờ đang cân bằng. Ưu tiên giữ an toàn cho Tướng và kiểm soát trung lộ.";
+  if (prompt === "Nước đi vừa rồi ổn không?") return "Nước vừa rồi vẫn giữ được thế trận. Hãy chú ý các quân đang bị đe dọa ở cánh phải.";
+  return "Có thể cân nhắc tiến Tốt ở trung lộ để mở thêm đường tấn công.";
+}
+
+document.addEventListener("click", event => {
+  const schemeButton = event.target.closest("[data-scheme-choice]");
+  if (schemeButton) {
+    scheme = schemeButton.dataset.schemeChoice;
+    applyAppearance();
+    return;
+  }
+  const themeButton = event.target.closest("[data-theme-choice]");
+  if (themeButton) {
+    selectedTheme = themeButton.dataset.themeChoice;
+    applyAppearance();
+    return;
+  }
+  const modeButton = event.target.closest("[data-mode]");
+  if (modeButton) {
+    mode = modeButton.dataset.mode;
+    render();
+    goTo("match");
+    return;
+  }
+  const promptButton = event.target.closest("[data-private-prompt]");
+  if (promptButton) {
+    const prompt = promptButton.dataset.privatePrompt;
+    chatMessages.push({ sender: "user", text: prompt, private: true });
+    chatMessages.push({ sender: "coach", text: promptReply(prompt), private: true, arrow: true });
+    render();
+    goTo("chat");
+    return;
+  }
+  const arrowButton = event.target.closest('[data-action="show-arrow"]');
+  if (arrowButton) {
+    showArrow = true;
+    drawBoards();
+    goTo("match");
+    return;
+  }
+  const toggle = event.target.closest("[data-toggle]");
+  if (toggle) {
+    toggle.setAttribute("aria-pressed", String(toggle.getAttribute("aria-pressed") !== "true"));
+    return;
+  }
+  const voice = event.target.closest("[data-voice-choice]");
+  if (voice) {
+    const next = voice.getAttribute("aria-pressed") !== "true";
+    voice.setAttribute("aria-pressed", String(next));
+    voice.textContent = next ? "Giọng 2　⌄" : "Giọng 1　⌄";
+    return;
+  }
+  const destination = event.target.closest("[data-go]");
+  if (destination) {
+    if (destination.dataset.go === "home") {
+      mode = "pvp";
+      showArrow = false;
+    }
+    if (destination.dataset.go === "match" && destination.dataset.resetArrow === "true") showArrow = false;
+    render();
+    goTo(destination.dataset.go);
+    return;
+  }
+  const action = event.target.closest("[data-action]");
+  if (action?.dataset.action === "undo") {
+    action.textContent = "Đã lùi";
+    return;
+  }
+  if (action?.dataset.action === "new") goTo("home");
+  if (action?.dataset.action === "save") action.innerHTML = `<span class="row-icon">✓</span>Đã lưu`;
+  if (action?.dataset.action === "lobby") action.innerHTML = `<span class="row-icon">✓</span>Đang ở phòng PvP`;
+  if (action?.dataset.action === "confirm-resign") {
+    action.textContent = "Đã đầu hàng";
+    action.disabled = true;
+  }
+});
+
+document.addEventListener("submit", event => {
+  if (!event.target.matches("[data-public-chat]")) return;
+  event.preventDefault();
+  const input = event.target.elements.message;
+  const text = input.value.trim();
+  if (!text) return;
+  chatMessages.push({ sender: "user", text, private: false });
+  input.value = "";
+  render();
+  goTo("chat");
+});
+
+window.addEventListener("resize", drawBoards);
+render();
+</script>
+</body>
+</html>

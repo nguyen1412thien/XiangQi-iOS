@@ -56,6 +56,9 @@ final class GameViewModel {
     }
 
     func pvpPlayerLabel(for side: Side) -> String {
+        if mode == .pvp, pvpRoom?.status == "waiting", side != playerSide {
+            return "Đang chờ..."
+        }
         if let serverName = pvpRoom?.displayName(for: side) {
             return serverName
         }
@@ -227,8 +230,8 @@ final class GameViewModel {
             return "Hòa cờ (\(gameOverReason))"
         }
         if mode == .pvp {
-            if pvpRoom?.status == "waiting" {
-                return "Phòng \(pvpRoomId ?? "") · Đang chờ đối thủ..."
+            if pvpRoom == nil || pvpRoom?.status == "waiting" {
+                return "Đang chờ đối thủ vào phòng..."
             }
             let isMine = turn == playerSide
             let checkStr = inCheckSide == turn ? " · CHIẾU TƯỚNG!" : ""

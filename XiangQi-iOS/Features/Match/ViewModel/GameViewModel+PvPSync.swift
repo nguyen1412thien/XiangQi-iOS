@@ -232,10 +232,22 @@ extension GameViewModel {
 
     private func applyPvpChatMessage(_ message: PvPChatItem, room: PvPRoomState?) {
         guard pvpSeenChatIds.insert(message.id).inserted else { return }
-        let fromMe = message.fromSeat.map { $0 == pvpSeat } ?? (Side(rawValue: message.side ?? "") == playerSide)
-        if fromMe, pendingPvpChat?.text == message.text {
-            pendingPvpChat = nil
-            return
+        let fromMe: Bool
+        if let pvpSeat, let msgSeat = message.fromSeat {
+            fromMe = msgSeat == pvpSeat
+        } else {
+            fromMe = Side(rawValue: message.side ?? "") == playerSide
+        }
+        if fromMe {
+            if pendingPvpChat?.text == message.text {
+                pendingPvpChat = nil
+                return
+            }
+            if pendingPvpChat == nil,
+               let lastUserMsg = chatMessages.last(where: { $0.sender == .user && !$0.isPrivateCoach }),
+               lastUserMsg.text == message.text {
+                return
+            }
         }
         let isSys = message.side == "sys"
         let resolvedSenderName: String?

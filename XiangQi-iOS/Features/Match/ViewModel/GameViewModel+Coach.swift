@@ -120,6 +120,10 @@ extension GameViewModel {
             Task {
                 do {
                     try await pvpService.sendChat(roomId: rid, text: message.text)
+                    guard gameSession == session else { return }
+                    if pendingPvpChat?.id == message.id {
+                        pendingPvpChat = nil
+                    }
                 } catch {
                     guard gameSession == session, pendingPvpChat?.id == message.id else { return }
                     pendingPvpChat = nil

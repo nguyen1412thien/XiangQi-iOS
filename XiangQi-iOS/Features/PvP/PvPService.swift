@@ -23,6 +23,9 @@ final class PvPService {
     private struct WSEnvelopeHeader: Decodable {
         let type: String
         let requestId: String?
+    }
+
+    private struct WSErrorEnvelope: Decodable {
         let code: String?
         let message: String?
     }
@@ -366,7 +369,8 @@ final class PvPService {
         guard let header = try? decoder.decode(WSEnvelopeHeader.self, from: data) else { return }
 
         if header.type == "error" {
-            let err = RoomRequestError(errorDescription: header.message ?? "Lỗi từ máy chủ.")
+            let errorPayload = try? decoder.decode(WSErrorEnvelope.self, from: data)
+            let err = RoomRequestError(errorDescription: errorPayload?.message ?? "Lỗi từ máy chủ.")
             if let reqId = header.requestId, let cont = pendingRequests.removeValue(forKey: reqId) {
                 cont.resume(throwing: err)
             }

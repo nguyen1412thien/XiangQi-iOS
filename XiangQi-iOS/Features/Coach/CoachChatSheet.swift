@@ -3,8 +3,13 @@ import SwiftUI
 struct CoachChatSheet: View {
     @Environment(GameViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var inputText = ""
     @State private var submittedText: String?
+
+    private var accent: Color {
+        vm.visualTheme.accentColor(for: colorScheme)
+    }
 
     private enum ScrollTarget { case latest }
 
@@ -145,7 +150,21 @@ struct CoachChatSheet: View {
         let isUser = msg.sender == .user
         HStack {
             if isUser { Spacer(minLength: 40) }
-            VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
+                if msg.isPrivateCoach {
+                    Label(
+                        msg.sender == .coach ? "Cố vấn • Riêng tư" : "Hỏi Cố vấn • Riêng tư",
+                        systemImage: "sparkles"
+                    )
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(accent)
+                } else if vm.mode == .pvp, msg.sender == .opponent || msg.sender == .user,
+                          let name = msg.senderName, !name.isEmpty {
+                    Text(name)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+
                 Text(.init(msg.text))
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
@@ -153,7 +172,7 @@ struct CoachChatSheet: View {
                     .padding(.vertical, 8)
                     .background(
                         isUser
-                            ? AnyShapeStyle(vm.visualTheme.accentColor.opacity(0.35))
+                            ? AnyShapeStyle(accent.opacity(0.35))
                             : AnyShapeStyle(.ultraThinMaterial)
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 14))

@@ -15,6 +15,24 @@ final class GameViewModel {
     var pieceStyle: PieceStyle {
         didSet { UserDefaults.standard.set(pieceStyle.rawValue, forKey: "xiangqi_piece_style") }
     }
+    var isSoundEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isSoundEnabled, forKey: "xiangqi_sound_enabled")
+            SoundManager.shared.isEnabled = isSoundEnabled
+        }
+    }
+    var isHapticsEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isHapticsEnabled, forKey: "xiangqi_haptics_enabled")
+            SoundManager.shared.isHapticsEnabled = isHapticsEnabled
+        }
+    }
+    var checkVoice: CheckVoice {
+        didSet {
+            UserDefaults.standard.set(checkVoice.rawValue, forKey: "xiangqi_check_voice")
+            SoundManager.shared.checkVoice = checkVoice
+        }
+    }
     var aiLevel: Int {
         didSet { UserDefaults.standard.set(aiLevel, forKey: "xiangqi_ai_level") }
     }
@@ -212,6 +230,13 @@ final class GameViewModel {
         let styleRaw = UserDefaults.standard.string(forKey: "xiangqi_piece_style") ?? PieceStyle.calligraphy.rawValue
         self.pieceStyle = PieceStyle(rawValue: styleRaw) ?? .calligraphy
 
+        let soundPref = UserDefaults.standard.object(forKey: "xiangqi_sound_enabled") as? Bool ?? true
+        self.isSoundEnabled = soundPref
+        let hapticsPref = UserDefaults.standard.object(forKey: "xiangqi_haptics_enabled") as? Bool ?? true
+        self.isHapticsEnabled = hapticsPref
+        let checkVoiceRaw = UserDefaults.standard.string(forKey: "xiangqi_check_voice") ?? CheckVoice.male.rawValue
+        self.checkVoice = CheckVoice(rawValue: checkVoiceRaw) ?? .male
+
         let lvl = UserDefaults.standard.integer(forKey: "xiangqi_ai_level")
         self.aiLevel = lvl > 0 ? lvl : 5
 
@@ -222,6 +247,9 @@ final class GameViewModel {
 
         self.winStreak = UserDefaults.standard.integer(forKey: "xiangqi_win_streak")
 
+        SoundManager.shared.isEnabled = soundPref
+        SoundManager.shared.isHapticsEnabled = hapticsPref
+        SoundManager.shared.checkVoice = checkVoice
         SoundManager.shared.theme = visualTheme
         loadSavedGames()
     }

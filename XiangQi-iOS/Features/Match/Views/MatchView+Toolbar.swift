@@ -68,6 +68,7 @@ extension MatchView {
             isPvP: vm.mode == .pvp,
             canStartNewGame: vm.mode != .pvp || vm.canOfferRematch,
             size: toolbarHeight,
+            openSettings: { sheet = .settings },
             openMainMenu: {
                 if vm.gameOver {
                     returnToMainMenu()

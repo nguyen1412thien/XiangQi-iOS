@@ -12,7 +12,7 @@ struct MatchView: View {
     @State var showsRematchChoices = false
 
     enum Panel: String, Identifiable {
-        case aiSetup, coach, moves, saves, lobby
+        case settings, aiSetup, coach, moves, saves, lobby
         var id: Self { self }
     }
 
@@ -95,6 +95,8 @@ struct MatchView: View {
         .onChange(of: vm.visibleRematchOffer?.id) { showsRematchChoices = false }
         .sheet(item: $sheet) { panel in
             switch panel {
+            case .settings:
+                SettingsSheet()
             case .aiSetup:
                 AISetupSheet(level: vm.aiLevel, side: vm.sidePreference) { level, side in
                     vm.aiLevel = level

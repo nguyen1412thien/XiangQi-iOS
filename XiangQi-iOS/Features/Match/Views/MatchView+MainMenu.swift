@@ -53,6 +53,21 @@ extension MatchView {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+        .overlay(alignment: .topTrailing) {
+            Button {
+                sheet = .settings
+            } label: {
+                Label("Cài đặt", systemImage: "gearshape")
+                    .labelStyle(.iconOnly)
+                    .font(.title3.weight(.semibold))
+                    .frame(width: 48, height: 48)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .xiangqiGlass(Circle(), interactive: true)
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+        }
     }
 
     func modeButton(_ mode: GameMode, title: String, subtitle: String, icon: String) -> some View {

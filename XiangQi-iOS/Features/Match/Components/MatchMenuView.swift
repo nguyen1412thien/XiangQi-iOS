@@ -4,6 +4,7 @@ struct MatchMenuView: View, Equatable {
     let isPvP: Bool
     let canStartNewGame: Bool
     let size: CGFloat
+    let openSettings: () -> Void
     let openMainMenu: () -> Void
     let openSaves: () -> Void
     let startNewGame: () -> Void
@@ -20,6 +21,7 @@ struct MatchMenuView: View, Equatable {
     var body: some View {
         Menu {
             Section {
+                Button("Cài đặt", systemImage: "gearshape", action: openSettings)
                 Button("Menu", systemImage: "house", action: openMainMenu)
             }
             Section {

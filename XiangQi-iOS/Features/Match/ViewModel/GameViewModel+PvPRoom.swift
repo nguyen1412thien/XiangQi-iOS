@@ -125,6 +125,7 @@ extension GameViewModel {
     }
 
     func leavePvpRoom() {
+        if mode == .pvp { hasStartedMatch = false }
         roomSession = UUID()
         resetPvpGameRequests()
         pvpService.disconnect()

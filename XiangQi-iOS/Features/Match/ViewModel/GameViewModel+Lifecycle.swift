@@ -39,6 +39,7 @@ extension GameViewModel {
         inCheckSide = nil
         replayIndex = nil
         isLocalBoardFlipped = false
+        hasStartedMatch = true
 
         if self.mode != .pvp {
             stopPvpCountdown()

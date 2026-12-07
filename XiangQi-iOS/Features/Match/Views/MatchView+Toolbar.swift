@@ -71,7 +71,7 @@ extension MatchView {
             size: toolbarHeight,
             openSettings: { sheet = .settings },
             openMainMenu: {
-                if vm.gameOver {
+                if vm.gameOver || vm.hasActiveMatch {
                     returnToMainMenu()
                 } else {
                     confirmation = .mainMenu
@@ -110,7 +110,6 @@ extension MatchView {
 
     func returnToMainMenu() {
         vm.stopAutoReplay()
-        if vm.mode == .pvp { vm.leavePvpRoom() }
         inGame = false
     }
 

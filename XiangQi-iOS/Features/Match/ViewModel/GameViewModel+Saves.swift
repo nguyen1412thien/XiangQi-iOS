@@ -62,6 +62,7 @@ extension GameViewModel {
         aiLevel = save.aiLevel
         playerSide = save.playerSide
         isLocalBoardFlipped = false
+        hasStartedMatch = true
         turn = save.turn
         board = save.board
         history = save.history.map { item in

@@ -103,6 +103,12 @@ final class GameViewModel {
     }
 
     var mode: GameMode = .ai
+    var hasStartedMatch = false
+    var hasActiveMatch: Bool {
+        guard hasStartedMatch else { return false }
+        if mode == .pvp { return pvpRoomId != nil }
+        return true
+    }
     var board: [[Piece?]] = XiangqiEngine.createInitialBoard()
     var turn: Side = .red
     var playerSide: Side = .red

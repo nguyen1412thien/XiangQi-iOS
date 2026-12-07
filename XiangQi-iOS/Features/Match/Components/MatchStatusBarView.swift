@@ -5,6 +5,7 @@ struct MatchStatusBarView<RematchContent: View>: View {
 
     let accent: Color
     let onOpenLobby: () -> Void
+    var onTapBar: (() -> Void)? = nil
     @ViewBuilder let rematchContent: () -> RematchContent
 
     @State private var didCopyRoomCode = false
@@ -65,7 +66,9 @@ struct MatchStatusBarView<RematchContent: View>: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: 22))
         .onTapGesture {
-            if isWaitingForPvPOpponent {
+            if let onTapBar {
+                onTapBar()
+            } else if isWaitingForPvPOpponent {
                 onOpenLobby()
             } else {
                 vm.clearSelection()

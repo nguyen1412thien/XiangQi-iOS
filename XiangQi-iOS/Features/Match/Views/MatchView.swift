@@ -115,7 +115,7 @@ struct MatchView: View {
                     SavedGamesSheet()
                 case .lobby:
                     PvPLobbySheet(
-                        isReplacingGame: inGame,
+                        isReplacingGame: inGame || vm.hasActiveMatch,
                         onEnterRoom: { inGame = true },
                         onLeaveRoom: { returnToMainMenu() }
                     )

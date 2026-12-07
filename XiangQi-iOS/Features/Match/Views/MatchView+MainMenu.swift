@@ -69,6 +69,20 @@ extension MatchView {
             .padding(.horizontal, 20)
             .padding(.top, 6)
         }
+        .safeAreaInset(edge: .bottom, spacing: 8) {
+            if vm.hasActiveMatch {
+                MatchStatusBarView(
+                    accent: accent,
+                    onOpenLobby: { sheet = .lobby },
+                    onTapBar: { inGame = true }
+                ) {
+                    rematchStatus
+                }
+                .frame(maxWidth: 440)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            }
+        }
     }
 
     func modeButton(_ mode: GameMode, title: String, subtitle: String, icon: String) -> some View {

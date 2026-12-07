@@ -197,12 +197,17 @@ struct PvPLobbySheet: View {
         .presentationDetents([.medium, .large])
         .presentationContentInteraction(.scrolls)
         .interactiveDismissDisabled(pendingAction != nil)
+        .onChange(of: vm.pvpRoom?.status) { oldValue, newValue in
+            if oldValue == "waiting" && (newValue == "countdown" || newValue == "playing") {
+                dismiss()
+            }
+        }
     }
 
     @ViewBuilder
     private func seatRow(label: String, side: Side) -> some View {
         let isMine = vm.playerSide == side
-        let isJoined = isMine || (vm.pvpRoom?.playersJoined ?? 1) >= 2 || vm.pvpRoom?.status == "playing"
+        let isJoined = isMine || (vm.pvpRoom?.playersJoined ?? 1) >= 2 || vm.pvpRoom?.status == "countdown" || vm.pvpRoom?.status == "playing"
         HStack {
             Text(label)
             Spacer()

@@ -71,8 +71,8 @@ extension GameViewModel {
     func applyPvpRoomState(_ room: PvPRoomState) {
         guard mode == .pvp, pvpRoomId == room.roomId else { return }
         let previousRoom = pvpRoom
-        let transitionedToPlaying = previousRoom?.status == "waiting" && room.status == "playing"
-        if !transitionedToPlaying,
+        let transitionedFromWaiting = previousRoom?.status == "waiting" && (room.status == "countdown" || room.status == "playing")
+        if !transitionedFromWaiting,
            let currentVersion = previousRoom?.version,
            (room.version.map { $0 < currentVersion } ?? true) { return }
         if let currentGame = previousRoom?.gameId,
@@ -148,7 +148,48 @@ extension GameViewModel {
             finishGame(winner: winSide, reason: pvpEndReasonText(endReason))
         }
 
+        if room.status == "countdown" {
+            let remainingMs = room.countdownRemainingMs
+                ?? max(0, Int((room.countdownEndsAtMs ?? 0) - (room.serverNowMs ?? 0)))
+            startPvpCountdown(remainingMs: remainingMs)
+        } else {
+            stopPvpCountdown()
+        }
+
         startPvpClockTickerIfNeeded()
+    }
+
+    func stopPvpCountdown() {
+        pvpCountdownTask?.cancel()
+        pvpCountdownTask = nil
+        pvpCountdownDeadline = nil
+        pvpCountdownRemainingSec = nil
+    }
+
+    func startPvpCountdown(remainingMs: Int) {
+        pvpCountdownTask?.cancel()
+        let deadline = Date().addingTimeInterval(Double(max(0, remainingMs)) / 1000.0)
+        pvpCountdownDeadline = deadline
+        pvpCountdownRemainingSec = min(5, max(1, Int(ceil(Double(max(1, remainingMs)) / 1000.0))))
+        let session = gameSession
+        pvpCountdownTask = Task { [weak self] in
+            while let self, !Task.isCancelled,
+                  self.mode == .pvp,
+                  self.pvpRoom?.status == "countdown",
+                  self.gameSession == session {
+                let left = max(0, deadline.timeIntervalSinceNow)
+                if left > 0 {
+                    let sec = min(5, max(1, Int(ceil(left))))
+                    if sec != self.pvpCountdownRemainingSec {
+                        self.pvpCountdownRemainingSec = sec
+                    }
+                } else {
+                    await self.refreshPvpRoom()
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
     }
 
     private func applyPvpMovedEvent(_ ev: PvPMovedEvent) {
@@ -288,7 +329,10 @@ extension GameViewModel {
             resetPvpGameRequests()
             startNewGame(mode: .pvp)
             room.gameId = newGame.gameId
-            room.status = "playing"
+            room.status = newGame.status ?? "playing"
+            room.countdownEndsAtMs = newGame.countdownEndsAtMs
+            room.countdownRemainingMs = newGame.countdownRemainingMs
+            room.serverNowMs = ev.serverNowMs ?? room.serverNowMs
             room.turn = newGame.turn ?? "r"
             room.winner = nil
             room.endReason = nil
@@ -310,7 +354,14 @@ extension GameViewModel {
             pvpRoom = room
             openingAnimationID = UUID()
             SoundManager.shared.playGameStart()
-            syncPvpClock(redMs: nextRedMs, blackMs: nextBlackMs, moveMs: nextMoveMs, restartTicker: true)
+            syncPvpClock(redMs: nextRedMs, blackMs: nextBlackMs, moveMs: nextMoveMs, restartTicker: room.status == "playing")
+            if room.status == "countdown" {
+                let remainingMs = room.countdownRemainingMs
+                    ?? max(0, Int((room.countdownEndsAtMs ?? 0) - (room.serverNowMs ?? 0)))
+                startPvpCountdown(remainingMs: remainingMs)
+            } else {
+                stopPvpCountdown()
+            }
         } else {
             pvpRoom = room
         }

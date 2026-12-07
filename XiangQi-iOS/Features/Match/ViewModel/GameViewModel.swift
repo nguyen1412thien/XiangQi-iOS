@@ -167,6 +167,9 @@ final class GameViewModel {
     var pvpMoveTask: Task<Void, Never>?
     var pvpMoveError: String?
     var pvpClockTask: Task<Void, Never>?
+    var pvpCountdownRemainingSec: Int? = nil
+    var pvpCountdownDeadline: Date? = nil
+    var pvpCountdownTask: Task<Void, Never>? = nil
     var pvpSeenChatIds: Set<String> = []
 
     var roomSession = UUID()
@@ -238,6 +241,10 @@ final class GameViewModel {
         if mode == .pvp {
             if pvpRoom == nil || pvpRoom?.status == "waiting" {
                 return "Đang chờ đối thủ vào phòng..."
+            }
+            if pvpRoom?.status == "countdown" {
+                let sec = pvpCountdownRemainingSec ?? 5
+                return "Trận đấu bắt đầu sau \(sec)s..."
             }
             let isMine = turn == playerSide
             let checkStr = inCheckSide == turn ? " · CHIẾU TƯỚNG!" : ""

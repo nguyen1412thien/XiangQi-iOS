@@ -84,6 +84,7 @@ extension MatchView {
             onSquareTapped: { vm.handleSquareTap(r: $0, c: $1) },
             canInteract: vm.canHumanInteract(),
             activeTurn: vm.turn,
+            countdownNumber: vm.pvpCountdownRemainingSec,
             onPieceDragged: { vm.handlePieceDrag(from: $0, to: $1) },
             onDeselect: { vm.clearSelection() }
         )

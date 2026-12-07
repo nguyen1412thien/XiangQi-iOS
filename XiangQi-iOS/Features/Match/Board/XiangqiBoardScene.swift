@@ -39,6 +39,7 @@ final class XiangqiBoardScene: SKScene {
     let piecesLayer = SKNode()
     let movingPiecesLayer = SKNode()
     let captureHintsLayer = SKNode()
+    let countdownLayer = SKNode()
 
     var cellSize: CGFloat = 36
     var boardOrigin: CGPoint = .zero
@@ -53,6 +54,7 @@ final class XiangqiBoardScene: SKScene {
     var lastMove: Move? = nil
     var coachMove: Move? = nil
     var inCheckSide: Side? = nil
+    var countdownNumber: Int? = nil
 
     var pieceNodes: [BoardSquare: PieceNode] = [:]
     var movingPiece: PieceNode?
@@ -124,6 +126,7 @@ final class XiangqiBoardScene: SKScene {
             addChild(piecesLayer)
             addChild(movingPiecesLayer)
             addChild(captureHintsLayer)
+            addChild(countdownLayer)
             ambienceLayer.zPosition = 0
             boardLayer.zPosition = 10
             moveTrailLayer.zPosition = 31
@@ -132,6 +135,7 @@ final class XiangqiBoardScene: SKScene {
             piecesLayer.zPosition = 40
             movingPiecesLayer.zPosition = 50
             captureHintsLayer.zPosition = 60
+            countdownLayer.zPosition = 80
         }
         recomputeGeometry()
         rebuildBoard()
@@ -139,6 +143,7 @@ final class XiangqiBoardScene: SKScene {
         rebuildMoveTrail()
         rebuildHints()
         rebuildAmbience()
+        rebuildCountdownOverlay(animated: false)
         animateOpeningIfNeeded()
     }
 
@@ -150,6 +155,7 @@ final class XiangqiBoardScene: SKScene {
         rebuildMoveTrail()
         rebuildHints()
         rebuildAmbience()
+        rebuildCountdownOverlay(animated: false)
     }
 
     func flushDeferredRelayout() {
@@ -187,7 +193,8 @@ final class XiangqiBoardScene: SKScene {
         undoMoves: [Move],
         undoMoveAudioID: UUID?,
         canInteract: Bool,
-        activeTurn: Side
+        activeTurn: Side,
+        countdownNumber: Int? = nil
     ) {
         self.canInteract = canInteract
         self.activeTurn = activeTurn
@@ -199,6 +206,7 @@ final class XiangqiBoardScene: SKScene {
         let styleChanged = pieceStyle != currentPieceStyle
         let flipChanged = isFlipped != self.isFlipped
         let boardChanged = board != currentBoard
+        let countdownChanged = countdownNumber != self.countdownNumber
         let trailChanged = themeChanged || flipChanged || lastMove != self.lastMove
             || (theme != .woodGrain && lastMove.map { board[$0.toR][$0.toC]?.side != currentBoard[$0.toR][$0.toC]?.side } == true)
         let motionChanged = reduceMotion != self.reduceMotion
@@ -207,8 +215,11 @@ final class XiangqiBoardScene: SKScene {
         let openingChanged = openingAnimationID != self.openingAnimationID
         let hintsChanged = openingChanged || piecesChanged || boardChanged || selectionChanged
             || legalMoves != self.legalMoves || lastMove != self.lastMove
-            || coachMove != self.coachMove || inCheckSide != self.inCheckSide
+            || coachMove != self.coachMove || inCheckSide != self.inCheckSide || countdownChanged
         guard hintsChanged else { return }
+
+        let oldCountdown = self.countdownNumber
+        self.countdownNumber = countdownNumber
 
         let prevBoard = currentBoard
         self.reduceMotion = reduceMotion
@@ -225,6 +236,9 @@ final class XiangqiBoardScene: SKScene {
         self.inCheckSide = inCheckSide
 
         guard didSetupLayers else { return }
+        if countdownChanged || themeChanged || styleChanged {
+            rebuildCountdownOverlay(animated: countdownNumber != oldCountdown)
+        }
         let wasAwaitingMoveContact = awaitingMoveContact
 
         if themeChanged || styleChanged || flipChanged {

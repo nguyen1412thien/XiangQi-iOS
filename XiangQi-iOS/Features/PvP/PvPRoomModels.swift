@@ -121,6 +121,8 @@ struct PvPRoomState: Decodable, Sendable {
     var playersJoined: Int?
     var drawOffer: String?
     var serverNowMs: Int64?
+    var countdownEndsAtMs: Int64?
+    var countdownRemainingMs: Int?
     var rematchOffer: PvPRematchOffer?
     var rematchResult: PvPRematchResult?
 
@@ -202,6 +204,9 @@ struct PvPChatEvent: Decodable, Sendable {
 
 struct PvPNewGameState: Decodable, Sendable {
     let gameId: Int
+    let status: String?
+    let countdownEndsAtMs: Int64?
+    let countdownRemainingMs: Int?
     let hostSide: Side?
     let guestSide: Side?
     let turn: String?

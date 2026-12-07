@@ -41,6 +41,7 @@ extension GameViewModel {
         isLocalBoardFlipped = false
 
         if self.mode != .pvp {
+            stopPvpCountdown()
             XiangqiAI.shared.resetSession()
             openingAnimationID = UUID()
             SoundManager.shared.playGameStart()

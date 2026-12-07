@@ -128,6 +128,7 @@ extension GameViewModel {
         roomSession = UUID()
         resetPvpGameRequests()
         pvpService.disconnect()
+        stopPvpCountdown()
         pvpClockTask?.cancel()
         pvpClockTask = nil
         pvpClockAnchorDate = nil

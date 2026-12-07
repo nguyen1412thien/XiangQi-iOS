@@ -322,4 +322,60 @@ extension XiangqiBoardScene {
             container.addChild(lbl)
         }
     }
+
+    func rebuildCountdownOverlay(animated: Bool) {
+        countdownLayer.removeAllChildren()
+        guard let number = countdownNumber, number > 0 else { return }
+
+        let center = CGPoint(x: boardOrigin.x + cellSize * 4, y: boardOrigin.y + cellSize * 4.5)
+        let radius = cellSize * 0.44
+
+        let container = SKNode()
+        container.position = center
+
+        let textColor: UIColor
+        switch currentTheme {
+        case .nulltale:
+            textColor = UIColor(red: 1.0, green: 0.91, blue: 0.78, alpha: 1)
+        case .pixel:
+            textColor = boardColor(0x991b1b)
+        case .paperMap:
+            textColor = boardColor(0x8f1d1d)
+        case .woodGrain:
+            textColor = WoodGrainArt.inkColor(for: .red)
+        case .classic:
+            textColor = UIColor(red: 0.60, green: 0.10, blue: 0.11, alpha: 1)
+        }
+
+        let lbl = SKLabelNode(text: "\(number)")
+        switch currentPieceStyle {
+        case .calligraphy, .hanSeal, .woodGrain:
+            lbl.fontName = "ZhiMangXing-Regular"
+            lbl.fontSize = radius * 1.18
+        case .hanSimp:
+            lbl.fontName = "PingFangSC-Semibold"
+            lbl.fontSize = radius * 1.10
+        case .vi:
+            lbl.fontName = "HelveticaNeue-Bold"
+            lbl.fontSize = radius * 1.05
+        case .hanKai, .both:
+            lbl.fontName = "PingFangTC-Semibold"
+            lbl.fontSize = radius * 1.10
+        }
+        lbl.fontColor = textColor
+        lbl.verticalAlignmentMode = .center
+        lbl.horizontalAlignmentMode = .center
+        lbl.zPosition = 10
+        container.addChild(lbl)
+
+        countdownLayer.addChild(container)
+        if animated && !reduceMotion {
+            container.setScale(0.72)
+            let popUp = SKAction.scale(to: 1.08, duration: 0.13)
+            popUp.timingMode = .easeOut
+            let settle = SKAction.scale(to: 1.0, duration: 0.09)
+            settle.timingMode = .easeInEaseOut
+            container.run(SKAction.sequence([popUp, settle]))
+        }
+    }
 }

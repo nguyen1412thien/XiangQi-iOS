@@ -23,6 +23,7 @@ struct SpriteKitBoardView: UIViewRepresentable {
     let onSquareTapped: (Int, Int) -> Void
     let canInteract: Bool
     let activeTurn: Side
+    let countdownNumber: Int?
     let onPieceDragged: (BoardSquare, BoardSquare) -> Void
     let onDeselect: () -> Void
 
@@ -80,7 +81,8 @@ struct SpriteKitBoardView: UIViewRepresentable {
             undoMoves: undoMoves,
             undoMoveAudioID: undoMoveAudioID,
             canInteract: canInteract,
-            activeTurn: activeTurn
+            activeTurn: activeTurn,
+            countdownNumber: countdownNumber
         )
     }
 

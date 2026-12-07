@@ -34,6 +34,7 @@ extension GameViewModel {
         let requestID = UUID()
         coachRequestID = requestID
         appendChat(sender: .user, text: trimmed, isPrivateCoach: true)
+        SoundManager.shared.playChatSend()
         isCoachTyping = true
         coachHighlightMove = nil
 
@@ -97,6 +98,7 @@ extension GameViewModel {
             let currentSuggestion = positionUnchanged ? reply.highlightMove : nil
             self.coachHighlightMove = currentSuggestion
             self.appendChat(sender: .coach, text: reply.text, isPrivateCoach: true, suggestedMove: currentSuggestion)
+            SoundManager.shared.playCoachReply()
         }
     }
 
@@ -116,6 +118,7 @@ extension GameViewModel {
             pendingPvpChat = message
             pvpChatError = nil
             chatMessages.append(message)
+            SoundManager.shared.playChatSend()
             let session = gameSession
             Task {
                 do {
@@ -137,6 +140,7 @@ extension GameViewModel {
         guard mode == .ai, !isCoachTyping else { return }
         let session = gameSession
         appendChat(sender: .user, text: trimmed)
+        SoundManager.shared.playChatSend()
         isCoachTyping = true
         let boardSnap = board
         let turnSnap = turn
@@ -161,6 +165,7 @@ extension GameViewModel {
                 ? reply.highlightMove : nil
             self.coachHighlightMove = currentSuggestion
             self.appendChat(sender: .coach, text: reply.text, isPrivateCoach: true, suggestedMove: currentSuggestion)
+            SoundManager.shared.playCoachReply()
         }
     }
 }

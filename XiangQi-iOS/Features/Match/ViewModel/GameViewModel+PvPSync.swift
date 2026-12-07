@@ -58,7 +58,7 @@ extension GameViewModel {
         case let .ended(ev):
             applyPvpEndedEvent(ev)
         case let .chat(ev):
-            applyPvpChatMessage(ev.message, room: pvpRoom)
+            applyPvpChatMessage(ev.message, room: pvpRoom, playSound: true)
         case let .rematchUpdated(ev):
             applyPvpRematchUpdatedEvent(ev)
         case let .presence(ev):
@@ -99,7 +99,7 @@ extension GameViewModel {
         handleRematchResultNotice(room.rematchResult, hasOffer: room.rematchOffer != nil)
 
         for message in room.chat ?? [] {
-            applyPvpChatMessage(message, room: room)
+            applyPvpChatMessage(message, room: room, playSound: previousRoom != nil)
         }
 
         let defaultGameMs = max(0, (room.gameTimeSec ?? 0) * 1000)
@@ -230,7 +230,7 @@ extension GameViewModel {
         pvpClockTask?.cancel()
     }
 
-    private func applyPvpChatMessage(_ message: PvPChatItem, room: PvPRoomState?) {
+    private func applyPvpChatMessage(_ message: PvPChatItem, room: PvPRoomState?, playSound: Bool = false) {
         guard pvpSeenChatIds.insert(message.id).inserted else { return }
         let fromMe: Bool
         if let pvpSeat, let msgSeat = message.fromSeat {
@@ -272,6 +272,9 @@ extension GameViewModel {
             senderName: resolvedSenderName,
             isPrivateCoach: false
         )
+        if playSound && !fromMe && !isSys {
+            SoundManager.shared.playChatReceive()
+        }
     }
 
     private func applyPvpRematchUpdatedEvent(_ ev: PvPRematchUpdatedEvent) {

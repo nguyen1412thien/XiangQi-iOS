@@ -83,6 +83,21 @@ final class SoundManager {
         }
     }
 
+    func playChatSend() {
+        if isHapticsEnabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        play("chat_send", volume: 0.75)
+    }
+
+    func playChatReceive() {
+        if isHapticsEnabled { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+        play("chat_receive", volume: 0.85)
+    }
+
+    func playCoachReply() {
+        if isHapticsEnabled { UISelectionFeedbackGenerator().selectionChanged() }
+        play("coach_reply", volume: 0.8)
+    }
+
     private func playThemed(
         _ event: String,
         interrupts: Bool = false,
@@ -103,7 +118,10 @@ final class SoundManager {
             "\(themeName)_capture",
             "\(themeName)_capture_check",
             "\(themeName)_start",
-            checkVoice.rawValue
+            checkVoice.rawValue,
+            "chat_send",
+            "chat_receive",
+            "coach_reply"
         ]
         playback.enqueue { $0.prepare(names) }
     }

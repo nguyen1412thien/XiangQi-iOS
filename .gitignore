@@ -15,3 +15,11 @@ build/
 # Swift Package Manager
 .build/
 .swiftpm/
+
+# Compiler / Build intermediates
+*.o
+*.d
+*.swiftdeps
+*.dia
+*.stringsdata
+*.swiftconstvalues

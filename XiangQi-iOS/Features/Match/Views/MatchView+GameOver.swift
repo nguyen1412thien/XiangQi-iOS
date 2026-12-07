@@ -127,14 +127,14 @@ extension MatchView {
 
     @ViewBuilder
     func rematchResponseButtons(for offer: PvPRematchOffer) -> some View {
-        Button { vm.respondToRematch(offer, accept: true) } label: {
-            gameOverButtonLabel("Đồng ý")
-        }
-        .buttonStyle(.glassProminent)
-
         Button { vm.respondToRematch(offer, accept: false) } label: {
             gameOverButtonLabel("Từ chối")
         }
         .buttonStyle(.bordered)
+
+        Button { vm.respondToRematch(offer, accept: true) } label: {
+            gameOverButtonLabel("Đồng ý")
+        }
+        .buttonStyle(.glassProminent)
     }
 }

@@ -178,7 +178,7 @@ extension GameViewModel {
         if mode == .ai && !gameOver && !isRemoteOrAI {
             // Evaluate move quality for coach reaction in background
             let session = gameSession
-            let prevNotes = history.dropLast().map(\.notation)
+            let prevHistory = Array(history.dropLast())
             let apiKey = geminiApiKey
             let pSide = playerSide
             let histSnap = history
@@ -186,14 +186,13 @@ extension GameViewModel {
             let boardSnap = board
 
             Task.detached(priority: .utility) {
-                let eval = XiangqiAI.shared.evaluateMoveQuality(
+                if let eval = XiangqiAI.shared.evaluateMoveWithAnalysis(
                     boardBefore: boardBefore,
                     actualMove: move,
                     playerSide: movingSide,
-                    historyNotations: prevNotes
-                )
-                if eval.drop >= 240, let best = eval.bestMove {
-                    let bestNote = XiangqiEngine.toNotation(boardBefore: boardBefore, move: best)
+                    recentHistory: prevHistory
+                ), eval.drop >= 240 {
+                    let bestNote = XiangqiEngine.toNotation(boardBefore: boardBefore, move: eval.bestAnalysis.move)
                     if bestNote != notation {
                         let reaction = await XiangqiCoach.reactToBadMove(
                             actualNotation: notation,

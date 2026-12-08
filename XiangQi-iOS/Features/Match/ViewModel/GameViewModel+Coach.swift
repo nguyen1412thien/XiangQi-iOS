@@ -33,6 +33,7 @@ extension GameViewModel {
         let roomSession = self.roomSession
         let requestID = UUID()
         coachRequestID = requestID
+        let recentCoachMsgs = Array(chatMessages.filter { $0.isPrivateCoach }.suffix(4))
         appendChat(sender: .user, text: trimmed, isPrivateCoach: true)
         SoundManager.shared.playChatSend()
         isCoachTyping = true
@@ -44,49 +45,18 @@ extension GameViewModel {
         let pSide = playerSide
         let isOver = gameOver
         let key = geminiApiKey
-        let lower = trimmed.lowercased()
-        let isMoveSuggestion = lower.contains("gợi ý") || lower.contains("goi y")
-            || lower.contains("đi đâu") || lower.contains("nên đi")
-        let localReplyTask = key.isEmpty || !isMoveSuggestion ? nil : Task.detached(priority: .userInitiated) {
-            XiangqiCoach.localAnswer(
-                lower: lower,
+
+        Task {
+            let reply = await XiangqiCoach.answerQuestion(
+                userText: trimmed,
                 board: boardSnap,
                 turn: turnSnap,
                 history: histSnap,
                 playerSide: pSide,
-                gameOver: isOver
+                gameOver: isOver,
+                apiKey: key,
+                recentMessages: recentCoachMsgs
             )
-        }
-
-        Task {
-            let reply: XiangqiCoach.CoachReply
-            if let localReplyTask {
-                let geminiReply = await XiangqiCoach.answerQuestion(
-                    userText: trimmed,
-                    board: boardSnap,
-                    turn: turnSnap,
-                    history: histSnap,
-                    playerSide: pSide,
-                    gameOver: isOver,
-                    apiKey: key
-                )
-                let localReply = await localReplyTask.value
-                if geminiReply.highlightMove == nil, let suggestedMove = localReply.highlightMove {
-                    reply = XiangqiCoach.CoachReply(text: localReply.text, highlightMove: suggestedMove)
-                } else {
-                    reply = geminiReply
-                }
-            } else {
-                reply = await XiangqiCoach.answerQuestion(
-                    userText: trimmed,
-                    board: boardSnap,
-                    turn: turnSnap,
-                    history: histSnap,
-                    playerSide: pSide,
-                    gameOver: isOver,
-                    apiKey: key
-                )
-            }
 
             guard self.mode == .pvp, self.gameSession == session, self.roomSession == roomSession,
                   self.coachRequestID == requestID else { return }
@@ -139,6 +109,7 @@ extension GameViewModel {
 
         guard mode == .ai, !isCoachTyping else { return }
         let session = gameSession
+        let recentCoachMsgs = Array(chatMessages.suffix(4))
         appendChat(sender: .user, text: trimmed)
         SoundManager.shared.playChatSend()
         isCoachTyping = true
@@ -157,7 +128,8 @@ extension GameViewModel {
                 history: histSnap,
                 playerSide: pSide,
                 gameOver: isOver,
-                apiKey: key
+                apiKey: key,
+                recentMessages: recentCoachMsgs
             )
             guard self.mode == .ai, self.gameSession == session else { return }
             self.isCoachTyping = false

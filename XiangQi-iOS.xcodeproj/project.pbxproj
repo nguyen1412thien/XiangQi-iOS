@@ -319,9 +319,9 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		AA0000F000000000000000F0 /* XCLocalSwiftPackageReference "XiangqiKit" */ = {
+		AA0000F000000000000000F0 /* XCLocalSwiftPackageReference "Packages/XiangqiKit" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = XiangqiKit;
+			relativePath = Packages/XiangqiKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 

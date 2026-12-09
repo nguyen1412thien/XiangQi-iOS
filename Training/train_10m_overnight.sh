@@ -11,7 +11,8 @@ PIKA_BIN="Training/pikafish/pikafish"
 PIKA_NET="Training/pikafish/pikafish.nnue"
 POOL_BIN="Training/pool_10m_d${DEPTH}.bin"
 LABELED_BIN="Training/pikafish_10m_d${DEPTH}_labeled.bin"
-NNUE_OUT="XiangqiKit/Sources/XiangqiEngine/Resources/xiangqi.nnue"
+NNUE_OUT="Packages/XiangqiKit/Sources/XiangqiEngine/Resources/xiangqi.nnue"
+SPM_SCRATCH="build/spm"
 PYTHON="Training/.venv/bin/python3"
 
 if [ ! -x "$PIKA_BIN" ] || [ ! -s "$PIKA_NET" ]; then
@@ -25,7 +26,7 @@ echo "🌙 PIPELINE 10 TRIỆU THẾ CỜ (DEPTH $DEPTH) + PIKAFISH + MPS"
 echo "=================================================="
 
 echo "[1/4] Biên dịch xqtool bản Release (incremental NNUE)..."
-swift build --package-path XiangqiKit -c release --product xqtool
+swift build --package-path Packages/XiangqiKit --scratch-path "$SPM_SCRATCH" -c release --product xqtool
 
 echo "[2/4] Sinh ~10 triệu thế cờ ($PARTS đợt x $GAMES_PER_PART ván | Depth $DEPTH)..."
 if [ ! -s "$POOL_BIN" ]; then
@@ -37,7 +38,7 @@ if [ ! -s "$POOL_BIN" ]; then
     fi
     echo "  🚀 Đợt $i/$PARTS ($GAMES_PER_PART ván, Depth $DEPTH)..."
     rm -f "${PART_OUT}.tmp"
-    caffeinate -i XiangqiKit/.build/release/xqtool datagen \
+    caffeinate -i "$SPM_SCRATCH/release/xqtool" datagen \
       --games "$GAMES_PER_PART" --depth "$DEPTH" --threads 8 --out "${PART_OUT}.tmp"
     mv "${PART_OUT}.tmp" "$PART_OUT"
   done

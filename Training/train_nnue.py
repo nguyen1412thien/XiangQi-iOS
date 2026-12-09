@@ -151,7 +151,7 @@ def export_nnue(model: XiangqiNNUE, out_path: str):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
-    ap.add_argument("--out", default="XiangqiKit/Sources/XiangqiEngine/Resources/xiangqi.nnue")
+    ap.add_argument("--out", default="Packages/XiangqiKit/Sources/XiangqiEngine/Resources/xiangqi.nnue")
     ap.add_argument("--epochs", type=int, default=10)
     ap.add_argument("--batch-size", type=int, default=1024)
     ap.add_argument("--lr", type=float, default=1e-3)

@@ -83,6 +83,7 @@ struct MatchView: View {
             if scenePhase == .active {
                 await vm.resumePvpRoom()
             } else if scenePhase == .background {
+                vm.autoSaveCurrentMatch()
                 vm.suspendPvpRoom()
             }
         }
@@ -112,7 +113,9 @@ struct MatchView: View {
                 case .moves:
                     MoveHistorySheet()
                 case .saves:
-                    SavedGamesSheet()
+                    SavedGamesSheet(canSaveCurrent: inGame || vm.hasActiveMatch) {
+                        inGame = true
+                    }
                 case .lobby:
                     PvPLobbySheet(
                         isReplacingGame: inGame || vm.hasActiveMatch,

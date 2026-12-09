@@ -40,6 +40,8 @@ extension GameViewModel {
         replayIndex = nil
         isLocalBoardFlipped = false
         hasStartedMatch = true
+        currentSaveID = nil
+        hasRecordedCurrentFinishedMatch = false
 
         if self.mode != .pvp {
             stopPvpCountdown()
@@ -173,6 +175,9 @@ extension GameViewModel {
             case .draw:
                 finishGame(winner: nil, reason: "Hòa do lặp thế cờ")
             }
+        }
+        if !gameOver {
+            autoSaveCurrentMatch()
         }
 
         if mode == .ai && !gameOver && !isRemoteOrAI {
@@ -373,5 +378,7 @@ extension GameViewModel {
                 winStreak = 0
             }
         }
+        clearAutoSave()
+        recordFinishedMatchToHistory()
     }
 }

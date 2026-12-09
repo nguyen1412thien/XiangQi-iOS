@@ -52,6 +52,7 @@ extension GameViewModel {
         winner = nil
         gameOverReason = ""
         isAIThinking = false
+        autoSaveCurrentMatch()
     }
 
     func playUndoMoveAudio(id: UUID) {

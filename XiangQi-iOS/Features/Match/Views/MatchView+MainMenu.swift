@@ -40,9 +40,13 @@ extension MatchView {
 
                     GlassEffectContainer(spacing: 0) {
                         VStack(spacing: 10) {
+                            if !vm.hasActiveMatch, let autoSave = vm.autoSaveSnapshot {
+                                autoSaveResumeCard(autoSave)
+                            }
                             modeButton(.ai, title: "AI", subtitle: "Chơi với máy", icon: "cpu")
                             modeButton(.local, title: "2P", subtitle: "Hai người chơi trên cùng thiết bị", icon: "person.2")
                             modeButton(.pvp, title: "PvP", subtitle: "Chơi trực tuyến với người khác", icon: "globe")
+                            savedGamesMenuButton
                         }
                     }
                 }
@@ -104,6 +108,82 @@ extension MatchView {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.headline)
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(minHeight: 64)
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .xiangqiGlass(RoundedRectangle(cornerRadius: 22), interactive: true)
+    }
+
+    func autoSaveResumeCard(_ snapshot: AutoSaveSnapshot) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                vm.resumeAutoSave()
+                inGame = true
+            } label: {
+                HStack(spacing: 12) {
+                    MiniBoardView(fen: snapshot.lastFEN, accent: accent)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Tiếp tục ván trước")
+                            .font(.headline)
+                            .foregroundStyle(accent)
+                        Text("\(snapshot.mode.title) · \(snapshot.moveCount) nước · \(snapshot.savedAt.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Image(systemName: "play.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(accent)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                vm.clearAutoSave()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Bỏ qua ván tự động lưu")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .xiangqiGlass(RoundedRectangle(cornerRadius: 22), interactive: true)
+    }
+
+    var savedGamesMenuButton: some View {
+        Button {
+            sheet = .saves
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "tray.full")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 36)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Ván đã lưu & Lịch sử")
+                        .font(.headline)
+                    Text(vm.savedGames.isEmpty ? "Chưa có ván nào" : "\(vm.savedGames.count) ván cờ")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 4)

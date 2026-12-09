@@ -154,8 +154,11 @@ final class GameViewModel {
     var pvpChatError: String?
     var pendingPvpChat: ChatMessage?
 
-    // Saved Games
-    var savedGames: [SavedGame] = []
+    // Saved Games & Auto-Save
+    var savedGames: [SavedGameSummary] = []
+    var autoSaveSnapshot: AutoSaveSnapshot? = nil
+    var currentSaveID: UUID? = nil
+    var hasRecordedCurrentFinishedMatch = false
 
     // PvP State
     let pvpService = PvPService()

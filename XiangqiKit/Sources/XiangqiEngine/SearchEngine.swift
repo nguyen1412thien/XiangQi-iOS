@@ -10,6 +10,8 @@ private final class SearchWorker: @unchecked Sendable {
 
     let tt: TranspositionTable
     let evaluator: any Evaluator
+    let nnueEvaluator: NNUEEvaluator?
+    let nnueStack: NNUEEvaluator.AccumulatorStack
 
     var moveBuf = [Int32](repeating: 0, count: 66 * 128)
     var scoreBuf = [Int](repeating: 0, count: 66 * 128)
@@ -33,18 +35,53 @@ private final class SearchWorker: @unchecked Sendable {
     init(tt: TranspositionTable, evaluator: any Evaluator, externalStop: @escaping @Sendable () -> Bool) {
         self.tt = tt
         self.evaluator = evaluator
+        if let nnue = evaluator as? NNUEEvaluator, nnue.isLoaded {
+            self.nnueEvaluator = nnue
+            self.nnueStack = NNUEEvaluator.AccumulatorStack(capacity: Self.maxPly + 6)
+        } else {
+            self.nnueEvaluator = nil
+            self.nnueStack = NNUEEvaluator.AccumulatorStack(capacity: 1)
+        }
         self.externalStop = externalStop
     }
 
-    func prepare(historyHashes: [UInt64]) {
+    @inline(__always)
+    func initNNUERoot(_ pos: Position) {
+        nnueEvaluator?.refreshAccumulator(nnueStack, ply: 0, pos: pos)
+    }
+
+    @inline(__always)
+    func pushNNUEMove(from srcPly: Int, to dstPly: Int, posAfterMove: Position, fromSq: Int, toSq: Int, movedCode: Int, capturedCode: Int) {
+        nnueEvaluator?.pushMove(nnueStack, from: srcPly, to: dstPly, posAfterMove: posAfterMove, fromSq: fromSq, toSq: toSq, movedCode: movedCode, capturedCode: capturedCode)
+    }
+
+    @inline(__always)
+    func pushNNUENull(from srcPly: Int, to dstPly: Int) {
+        nnueEvaluator?.copyAccumulator(nnueStack, from: srcPly, to: dstPly)
+    }
+
+    @inline(__always)
+    func eval(_ pos: Position, ply: Int) -> Int {
+        if let nnue = nnueEvaluator {
+            return nnue.evaluate(sideToMove: pos.sideToMove, stack: nnueStack, ply: ply)
+        }
+        return evaluator.evaluate(pos)
+    }
+
+    func prepare(historyHashes: [UInt64], rootHash: UInt64) {
         for i in 0..<killers.count { killers[i] = 0 }
         for i in 0..<historyTable.count { historyTable[i] >>= 1 }
-        let kept = Array(historyHashes.suffix(256))
+        var kept = Array(historyHashes.suffix(256))
+        if kept.last == rootHash {
+            kept.removeLast()
+        }
         repBase = kept.count
         for (i, h) in kept.enumerated() {
             repStack[i] = h
             repCheckStack[i] = false
         }
+        repStack[repBase] = rootHash
+        repCheckStack[repBase] = false
         nodes = 0
         aborted = false
     }
@@ -156,7 +193,7 @@ private final class SearchWorker: @unchecked Sendable {
 
             // Find least valuable attacker for `side` to `to`
             var bestSq = -1
-            var bestPt = 99
+            var bestVal = Int.max
             let startIdx = side == .red ? 0 : 16
             let endIdx = startIdx + (side == .red ? pos.pieceCount.0 : pos.pieceCount.1)
             for idx in startIdx..<endIdx {
@@ -164,15 +201,16 @@ private final class SearchWorker: @unchecked Sendable {
                 if !occupied[s] { continue }
                 let p = pos.sq[s]
                 let pt = Int(p <= 7 ? p : p - 7)
-                if pt >= bestPt { continue }
+                let val = Self.seeVal[pt]
+                if val >= bestVal { continue }
                 if canAttackSquare(pos: pos, occupied: occupied, from: s, toR: tr, toC: tc, pt: pt, isRed: side == .red) {
-                    bestPt = pt
+                    bestVal = val
                     bestSq = s
                 }
             }
             if bestSq < 0 { break }
             occupied[bestSq] = false
-            currentVal = Self.seeVal[bestPt]
+            currentVal = bestVal
             side = side.opposite
         }
 
@@ -306,26 +344,38 @@ private final class SearchWorker: @unchecked Sendable {
     func quiescence(_ pos: inout Position, alpha: Int, beta: Int, qPly: Int, ply: Int) -> Int {
         if checkStop() { return 0 }
 
-        let standPat = evaluator.evaluate(pos)
-        if qPly >= 8 || ply >= Self.maxPly { return standPat }
-        if standPat >= beta { return beta }
-        var alpha = max(alpha, standPat)
+        let mover = pos.sideToMove
+        let opp = mover.opposite
+        let inCheck = pos.isKingAttacked(mover)
 
-        let includeChecks = qPly < 3
+        var alpha = alpha
+        var standPat = -Self.inf
+        if !inCheck {
+            standPat = eval(pos, ply: ply)
+            if qPly >= 8 || ply >= Self.maxPly { return standPat }
+            if standPat >= beta { return beta }
+            if standPat > alpha { alpha = standPat }
+        } else if qPly >= 12 || ply >= Self.maxPly {
+            return eval(pos, ply: ply)
+        }
+
+        let includeChecks = inCheck || qPly < 3
         let offset = ply * Self.maxMovesPerPly
         let count = pos.generatePseudoMoves(into: &moveBuf, startOffset: offset, capturesOnly: !includeChecks)
         scoreMoves(pos, startOffset: offset, count: count, ply: ply, ttBestMove: 0, counterMove: 0)
 
-        let mover = pos.sideToMove
-        let opp = mover.opposite
         let deltaMargin = 300
+        var legalCount = 0
 
         for index in 0..<count {
             let move = pickNextMove(startOffset: offset, count: count, at: index)
-            let cap = pos.sq[Int(move & 127)]
+            let fromSq = Int(move >> 7)
+            let toSq = Int(move & 127)
+            let movedCode = Int(pos.sq[fromSq])
+            let cap = pos.sq[toSq]
             let isCapture = cap != 0
 
-            if isCapture {
+            if !inCheck && isCapture {
                 if !includeChecks {
                     let capPt = Int(cap <= 7 ? cap : cap - 7)
                     if standPat + Self.seeVal[capPt] + deltaMargin < alpha {
@@ -338,36 +388,52 @@ private final class SearchWorker: @unchecked Sendable {
             }
 
             let undo = pos.makeMove(move)
-            if pos.isKingAttacked(mover) || (!isCapture && !pos.isKingAttacked(opp)) {
+            if pos.isKingAttacked(mover) {
                 pos.unmakeMove(move, undo)
                 continue
             }
+            legalCount += 1
+            if !inCheck && !isCapture && !pos.isKingAttacked(opp) {
+                pos.unmakeMove(move, undo)
+                continue
+            }
+            pushNNUEMove(from: ply, to: ply + 1, posAfterMove: pos, fromSq: fromSq, toSq: toSq, movedCode: movedCode, capturedCode: Int(cap))
             let score = -quiescence(&pos, alpha: -beta, beta: -alpha, qPly: qPly + 1, ply: ply + 1)
             pos.unmakeMove(move, undo)
             if aborted { return 0 }
             if score >= beta { return beta }
             if score > alpha { alpha = score }
         }
+        if inCheck && legalCount == 0 {
+            return -Self.mateScore + ply
+        }
         return alpha
     }
 
     func repetitionScore(ply: Int, currentHash: UInt64) -> Int? {
-        let total = repBase + ply
-        var i = total - 2
+        let curIdx = repBase + ply
+        var i = curIdx - 2
         while i >= 0 {
             if repStack[i] == currentHash {
-                // Distinguish perpetual check from draw
-                var allChecksByUs = true
-                var idx = total - 2
-                while idx > i {
-                    if !repCheckStack[idx] {
-                        allChecksByUs = false
-                        break
+                // Distinguish perpetual check from draw in Xiangqi.
+                // Moves by side-to-move at `curIdx` entered indices i+1, i+3, ..., curIdx-1.
+                // Moves by opponent entered indices i+2, i+4, ..., curIdx.
+                var moverAllChecks = true
+                var oppAllChecks = true
+                var idx = i + 1
+                while idx <= curIdx {
+                    if ((idx - i) & 1) == 1 {
+                        if !repCheckStack[idx] { moverAllChecks = false }
+                    } else {
+                        if !repCheckStack[idx] { oppAllChecks = false }
                     }
-                    idx -= 2
+                    idx += 1
                 }
-                if allChecksByUs && (total - i) >= 2 {
+                if moverAllChecks && !oppAllChecks {
                     return -Self.mateScore + 500 + ply
+                }
+                if oppAllChecks && !moverAllChecks {
+                    return Self.mateScore - 500 - ply
                 }
                 return 0
             }
@@ -392,7 +458,7 @@ private final class SearchWorker: @unchecked Sendable {
             return rep
         }
         if ply >= Self.maxPly {
-            return evaluator.evaluate(pos)
+            return eval(pos, ply: ply)
         }
 
         let mover = pos.sideToMove
@@ -425,7 +491,7 @@ private final class SearchWorker: @unchecked Sendable {
         } else if let cachedEval = ttRes.staticEval {
             staticEval = cachedEval
         } else {
-            staticEval = evaluator.evaluate(pos)
+            staticEval = eval(pos, ply: ply)
         }
 
         // Reverse Futility Pruning (RFP)
@@ -440,8 +506,9 @@ private final class SearchWorker: @unchecked Sendable {
         if allowNull && !inCheck && !isPV && depth >= 3 && staticEval >= beta && attackingPieceCount(pos, side: mover) >= 2 {
             let reduction = depth >= 6 ? 3 : 2
             let prevZ = pos.makeNullMove()
-            repStack[repBase + ply] = pos.zobrist
-            repCheckStack[repBase + ply] = false
+            repStack[repBase + ply + 1] = pos.zobrist
+            repCheckStack[repBase + ply + 1] = false
+            pushNNUENull(from: ply, to: ply + 1)
             let score = -negamax(&pos, depth: depth - 1 - reduction, alpha: -beta, beta: -beta + 1, ply: ply + 1, allowNull: false, prevMove: 0)
             pos.unmakeNullMove(prevZ)
             if aborted { return 0 }
@@ -465,7 +532,11 @@ private final class SearchWorker: @unchecked Sendable {
 
         for index in 0..<count {
             let move = pickNextMove(startOffset: offset, count: count, at: index)
-            let isCapture = pos.sq[Int(move & 127)] != 0
+            let fromSq = Int(move >> 7)
+            let toSq = Int(move & 127)
+            let movedCode = Int(pos.sq[fromSq])
+            let capturedCode = Int(pos.sq[toSq])
+            let isCapture = capturedCode != 0
 
             let undo = pos.makeMove(move)
             if pos.isKingAttacked(mover) {
@@ -480,8 +551,9 @@ private final class SearchWorker: @unchecked Sendable {
                 continue
             }
 
-            repStack[repBase + ply] = pos.zobrist
-            repCheckStack[repBase + ply] = givesCheck
+            repStack[repBase + ply + 1] = pos.zobrist
+            repCheckStack[repBase + ply + 1] = givesCheck
+            pushNNUEMove(from: ply, to: ply + 1, posAfterMove: pos, fromSq: fromSq, toSq: toSq, movedCode: movedCode, capturedCode: capturedCode)
 
             var score: Int
             if legalCount == 1 {
@@ -532,7 +604,8 @@ private final class SearchWorker: @unchecked Sendable {
         }
 
         if legalCount == 0 {
-            return inCheck ? (-Self.mateScore + ply) : 0
+            // In Xiangqi, having no legal moves (checkmate or stalemate) is a loss.
+            return -Self.mateScore + ply
         }
 
         let flag: TTFlag = bestScore <= originalAlpha ? .upper : (bestScore >= beta ? .lower : .exact)
@@ -625,7 +698,7 @@ public final class XiangqiSearchEngine: SearchEngine, @unchecked Sendable {
         }
 
         for (tid, hw) in helperWorkers.enumerated() {
-            hw.prepare(historyHashes: historyHashes)
+            hw.prepare(historyHashes: historyHashes, rootHash: rootPos.zobrist)
             hw.deadlineMs = deadlineMs
             hw.nodeLimit = limits.nodes
             let helperDepth = maxDepth + (tid % 2)
@@ -635,15 +708,21 @@ public final class XiangqiSearchEngine: SearchEngine, @unchecked Sendable {
             DispatchQueue.global(qos: .userInitiated).async {
                 var hPos = initialPos
                 var ordered = hMoves
+                hw.initNNUERoot(hPos)
                 for d in 1...helperDepth {
                     if hw.aborted || SearchWorker.nowMs() >= deadlineMs { break }
                     var bestM = ordered[0]
                     var bestS = -SearchWorker.inf
                     for m in ordered {
                         if hw.aborted || SearchWorker.nowMs() >= deadlineMs { break }
+                        let fromSq = Int(m >> 7)
+                        let toSq = Int(m & 127)
+                        let movedCode = Int(hPos.sq[fromSq])
+                        let capturedCode = Int(hPos.sq[toSq])
                         let u = hPos.makeMove(m)
-                        hw.repStack[hw.repBase] = hPos.zobrist
-                        hw.repCheckStack[hw.repBase] = hPos.isKingAttacked(hPos.sideToMove)
+                        hw.repStack[hw.repBase + 1] = hPos.zobrist
+                        hw.repCheckStack[hw.repBase + 1] = hPos.isKingAttacked(hPos.sideToMove)
+                        hw.pushNNUEMove(from: 0, to: 1, posAfterMove: hPos, fromSq: fromSq, toSq: toSq, movedCode: movedCode, capturedCode: capturedCode)
                         let s = -hw.negamax(&hPos, depth: d - 1, alpha: -SearchWorker.inf, beta: SearchWorker.inf, ply: 1, allowNull: true, prevMove: m)
                         hPos.unmakeMove(m, u)
                         if hw.aborted { break }
@@ -669,7 +748,8 @@ public final class XiangqiSearchEngine: SearchEngine, @unchecked Sendable {
         let mainWorker = SearchWorker(tt: tt, evaluator: evaluator) { [weak self] in
             self?.isStopped() ?? true
         }
-        mainWorker.prepare(historyHashes: historyHashes)
+        mainWorker.prepare(historyHashes: historyHashes, rootHash: rootPos.zobrist)
+        mainWorker.initNNUERoot(rootPos)
         mainWorker.deadlineMs = deadlineMs
         mainWorker.nodeLimit = limits.nodes
 
@@ -685,15 +765,10 @@ public final class XiangqiSearchEngine: SearchEngine, @unchecked Sendable {
 
             var alpha = -SearchWorker.inf
             var beta = SearchWorker.inf
-            let useAsp = limits.allowAspiration && (multiPV > 1 ? depth >= 5 : depth >= 4)
+            let useAsp = limits.allowAspiration && multiPV == 1 && depth >= 4
             if useAsp {
-                if multiPV > 1 {
-                    alpha = prevBestScore - 160
-                    beta = prevBestScore + 65
-                } else {
-                    alpha = prevBestScore - 45
-                    beta = prevBestScore + 45
-                }
+                alpha = prevBestScore - 45
+                beta = prevBestScore + 45
             }
 
             var aspStep = 0
@@ -711,9 +786,14 @@ public final class XiangqiSearchEngine: SearchEngine, @unchecked Sendable {
                         mainWorker.aborted = true
                         break
                     }
+                    let fromSq = Int(m >> 7)
+                    let toSq = Int(m & 127)
+                    let movedCode = Int(rootPos.sq[fromSq])
+                    let capturedCode = Int(rootPos.sq[toSq])
                     let u = rootPos.makeMove(m)
-                    mainWorker.repStack[mainWorker.repBase] = rootPos.zobrist
-                    mainWorker.repCheckStack[mainWorker.repBase] = rootPos.isKingAttacked(rootPos.sideToMove)
+                    mainWorker.repStack[mainWorker.repBase + 1] = rootPos.zobrist
+                    mainWorker.repCheckStack[mainWorker.repBase + 1] = rootPos.isKingAttacked(rootPos.sideToMove)
+                    mainWorker.pushNNUEMove(from: 0, to: 1, posAfterMove: rootPos, fromSq: fromSq, toSq: toSq, movedCode: movedCode, capturedCode: capturedCode)
 
                     var rawScore: Int
                     let isNoisyFinal = limits.noiseCp > 0 && depth == maxDepth
@@ -724,11 +804,14 @@ public final class XiangqiSearchEngine: SearchEngine, @unchecked Sendable {
                         let margin = bestSoFar - limits.noiseCp
                         rawScore = -mainWorker.negamax(&rootPos, depth: depth - 1, alpha: -b, beta: -margin, ply: 1, allowNull: true, prevMove: m)
                     } else if multiPV > 1 {
-                        let nthScore = candidates.count >= multiPV ? candidates[multiPV - 1].score : -SearchWorker.inf
-                        let coachAlpha = max(-SearchWorker.inf, max(nthScore, a - 120))
-                        rawScore = -mainWorker.negamax(&rootPos, depth: depth - 1, alpha: -coachAlpha - 1, beta: -coachAlpha, ply: 1, allowNull: true, prevMove: m)
-                        if !mainWorker.aborted && rawScore > coachAlpha {
-                            rawScore = -mainWorker.negamax(&rootPos, depth: depth - 1, alpha: -b, beta: -coachAlpha, ply: 1, allowNull: true, prevMove: m)
+                        if candidates.count < multiPV {
+                            rawScore = -mainWorker.negamax(&rootPos, depth: depth - 1, alpha: -SearchWorker.inf, beta: SearchWorker.inf, ply: 1, allowNull: true, prevMove: m)
+                        } else {
+                            let nthScore = candidates[multiPV - 1].score
+                            rawScore = -mainWorker.negamax(&rootPos, depth: depth - 1, alpha: -nthScore - 1, beta: -nthScore, ply: 1, allowNull: true, prevMove: m)
+                            if !mainWorker.aborted && rawScore > nthScore {
+                                rawScore = -mainWorker.negamax(&rootPos, depth: depth - 1, alpha: -SearchWorker.inf, beta: -nthScore, ply: 1, allowNull: true, prevMove: m)
+                            }
                         }
                     } else {
                         rawScore = -mainWorker.negamax(&rootPos, depth: depth - 1, alpha: -a - 1, beta: -a, ply: 1, allowNull: true, prevMove: m)
@@ -834,7 +917,8 @@ public final class XiangqiSearchEngine: SearchEngine, @unchecked Sendable {
         let worker = SearchWorker(tt: tt, evaluator: evaluator) { [weak self] in
             self?.isStopped() ?? true
         }
-        worker.prepare(historyHashes: historyHashes)
+        worker.prepare(historyHashes: historyHashes, rootHash: rootPos.zobrist)
+        worker.initNNUERoot(rootPos)
         worker.deadlineMs = deadlineMs
 
         var lastScore = 0
@@ -844,9 +928,14 @@ public final class XiangqiSearchEngine: SearchEngine, @unchecked Sendable {
         for d in 1...targetDepth {
             if d > 1 && (SearchWorker.nowMs() >= deadlineMs || isStopped() || Task.isCancelled) { break }
             worker.aborted = false
+            let fromSq = Int(packed >> 7)
+            let toSq = Int(packed & 127)
+            let movedCode = Int(rootPos.sq[fromSq])
+            let capturedCode = Int(rootPos.sq[toSq])
             let u = rootPos.makeMove(packed)
-            worker.repStack[worker.repBase] = rootPos.zobrist
-            worker.repCheckStack[worker.repBase] = rootPos.isKingAttacked(rootPos.sideToMove)
+            worker.repStack[worker.repBase + 1] = rootPos.zobrist
+            worker.repCheckStack[worker.repBase + 1] = rootPos.isKingAttacked(rootPos.sideToMove)
+            worker.pushNNUEMove(from: 0, to: 1, posAfterMove: rootPos, fromSq: fromSq, toSq: toSq, movedCode: movedCode, capturedCode: capturedCode)
             let score = -worker.negamax(&rootPos, depth: d - 1, alpha: -SearchWorker.inf, beta: SearchWorker.inf, ply: 1, allowNull: true, prevMove: packed)
             rootPos.unmakeMove(packed, u)
             if worker.aborted { break }

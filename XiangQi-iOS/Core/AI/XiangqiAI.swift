@@ -32,6 +32,7 @@ final class XiangqiAI: @unchecked Sendable {
 
     private let opponentEngine = XiangqiSearchEngine(ttMegabytes: 16)
     private let coachEngine = XiangqiSearchEngine(ttMegabytes: 32)
+    private let coachSearchLock = NSLock()
     private let cacheLock = NSLock()
     private var cache: [UInt64: Analysis] = [:]
     private var cacheOrder: [UInt64] = []
@@ -71,7 +72,10 @@ final class XiangqiAI: @unchecked Sendable {
             allowEarlyExit: true,
             earlyExitMinDepth: 9
         )
-        guard let info = coachEngine.search(pos, historyHashes: historyHashes, limits: limits),
+        coachSearchLock.lock()
+        let info = coachEngine.search(pos, historyHashes: historyHashes, limits: limits)
+        coachSearchLock.unlock()
+        guard let info,
               !Task.isCancelled,
               let first = info.lines.first else {
             return nil
@@ -167,7 +171,10 @@ final class XiangqiAI: @unchecked Sendable {
             Position(board: $0.boardBefore, sideToMove: $0.side).zobrist
         }
         let evalDepth = max(4, bestAnalysis.depth - 2)
-        guard let line = coachEngine.evaluateSingleMove(pos, move: actualMove, historyHashes: historyHashes, depth: evalDepth, timeMs: 2000) else {
+        coachSearchLock.lock()
+        let line = coachEngine.evaluateSingleMove(pos, move: actualMove, historyHashes: historyHashes, depth: evalDepth, timeMs: 2000)
+        coachSearchLock.unlock()
+        guard let line else {
             return nil
         }
         let drop = max(0, bestAnalysis.score - line.score.rawCP)

@@ -50,4 +50,65 @@ final class PerftAndEngineTests: XCTestCase {
         let startPos = Position(board: XiangqiEngine.createInitialBoard(), sideToMove: .red)
         XCTAssertEqual(nnue.evaluate(startPos), classical.evaluate(startPos))
     }
+
+    func testIncrementalNNUEMatchesFullEvaluation() throws {
+        guard let nnue = NNUEEvaluator.loadBundled() else {
+            return
+        }
+        var pos = Position(board: XiangqiEngine.createInitialBoard(), sideToMove: .red)
+        let stack = NNUEEvaluator.AccumulatorStack(capacity: 256)
+        nnue.refreshAccumulator(stack, ply: 0, pos: pos)
+        XCTAssertEqual(nnue.evaluate(sideToMove: pos.sideToMove, stack: stack, ply: 0), nnue.evaluate(pos))
+
+        var buf = [Int32](repeating: 0, count: 128)
+        var ply = 0
+        var history: [(Int32, Position.Undo)] = []
+
+        // Play 120 deterministic pseudo-random legal moves and verify 0 diff at every ply
+        for step in 0..<120 {
+            let count = pos.generatePseudoMoves(into: &buf, startOffset: 0, capturesOnly: false)
+            var legal: [Int32] = []
+            let mover = pos.sideToMove
+            for i in 0..<count {
+                let m = buf[i]
+                let u = pos.makeMove(m)
+                if !pos.isKingAttacked(mover) { legal.append(m) }
+                pos.unmakeMove(m, u)
+            }
+            guard !legal.isEmpty else { break }
+
+            let move = legal[(step * 37 + 13) % legal.count]
+            let fromSq = Int(move >> 7)
+            let toSq = Int(move & 127)
+            let movedCode = Int(pos.sq[fromSq])
+            let capturedCode = Int(pos.sq[toSq])
+
+            let undo = pos.makeMove(move)
+            nnue.pushMove(
+                stack,
+                from: ply,
+                to: ply + 1,
+                posAfterMove: pos,
+                fromSq: fromSq,
+                toSq: toSq,
+                movedCode: movedCode,
+                capturedCode: capturedCode
+            )
+            ply += 1
+            history.append((move, undo))
+
+            let incScore = nnue.evaluate(sideToMove: pos.sideToMove, stack: stack, ply: ply)
+            let fullScore = nnue.evaluate(pos)
+            XCTAssertEqual(incScore, fullScore, "Mismatch at ply \(ply)")
+        }
+
+        // Unwind all moves and verify parent plies remained intact
+        while let (move, undo) = history.popLast() {
+            pos.unmakeMove(move, undo)
+            ply -= 1
+            let incScore = nnue.evaluate(sideToMove: pos.sideToMove, stack: stack, ply: ply)
+            let fullScore = nnue.evaluate(pos)
+            XCTAssertEqual(incScore, fullScore, "Mismatch after unmake at ply \(ply)")
+        }
+    }
 }

@@ -6,10 +6,14 @@ public protocol Evaluator: Sendable {
 }
 
 public enum DefaultEvaluator {
-    public static func make() -> any Evaluator {
+    public static let shared: any Evaluator = {
         if let nnue = NNUEEvaluator.loadBundled() {
             return nnue
         }
         return ClassicalEvaluator()
+    }()
+
+    public static func make() -> any Evaluator {
+        shared
     }
 }

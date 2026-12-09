@@ -53,6 +53,8 @@ public final class TranspositionTable: @unchecked Sendable {
     }
 
     public func newGeneration() {
+        for lock in locks { lock.lock() }
+        defer { for lock in locks { lock.unlock() } }
         generation &+= 1
         if generation == 0 {
             for i in 0..<slots.count {

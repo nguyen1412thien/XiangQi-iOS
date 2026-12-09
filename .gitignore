@@ -23,3 +23,9 @@ build/
 *.dia
 *.stringsdata
 *.swiftconstvalues
+
+# Training
+Training/.venv/
+Training/*.bin
+Training/*.bin.tmp
+Training/train_log.txt
